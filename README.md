@@ -19,19 +19,19 @@
 
 # OpenAugi 1.8.9 – LabyMod & Simple Voice Chat
 
-Integrierter Voicechat für OpenAugi 1.8.9 mit **LabyMod VoiceChat** (Standard) und **Simple Voice Chat** als umschaltbarem Backend.
+Integrated voice chat for OpenAugi 1.8.9 with **LabyMod VoiceChat** (default) and **Simple Voice Chat** as a switchable backend.
 
-OpenAugi läuft auf **Java 8**, während ein integrierter Hilfsprozess die LabyMod-Voicechat-Bibliothek mit **Java 25** startet. Die Anmeldung nutzt automatisch dein bereits angemeldetes Minecraft-Konto.
+OpenAugi runs on **Java 8**, while an integrated helper process launches the LabyMod voice chat library on **Java 25**. Authentication automatically uses your logged-in Minecraft account while keeping the session inside the game process.
 
 ---
 
-## Schnellinstallation (ohne Build)
+## Quick Install (No Build Required)
 
-Lädt die fertigen Dateien vom neuesten [GitHub Release](https://github.com/daavexyz/OpenAugi-VoiceChat/releases/latest) und richtet bei Bedarf Temurin JDK 8 (und für Prism auch JDK 25) mit SHA-256-Prüfung automatisch ein.
+Downloads the pre-built client from the latest [GitHub Release](https://github.com/daavexyz/OpenAugi-VoiceChat/releases/latest), automatically sets up Temurin JDK 8 (and JDK 25 for Prism) with SHA-256 verification if missing, and creates the **OpenAugi 1.8.9 VoiceChat** profile.
 
-### Offizieller Minecraft Launcher (`.minecraft`)
+### Official Minecraft Launcher (`.minecraft`)
 
-Installiert die Version unter `versions/OpenAugi-1.8.9-VoiceChat/` und legt das Profil **OpenAugi 1.8.9 VoiceChat** in `launcher_profiles.json` an:
+Installs the version into `versions/OpenAugi-1.8.9-VoiceChat/` and adds the **OpenAugi 1.8.9 VoiceChat** profile to `launcher_profiles.json`:
 
 **Linux (`~/.minecraft`):**
 ```bash
@@ -42,21 +42,21 @@ curl -fsSL https://raw.githubusercontent.com/daavexyz/OpenAugi-VoiceChat/main/in
 ```powershell
 irm https://raw.githubusercontent.com/daavexyz/OpenAugi-VoiceChat/main/install-minecraft.ps1 | iex
 ```
-*(Für LabyMod VoiceChat im offiziellen Launcher muss Java 25 im `PATH` oder über `OPENAUGI_JAVA25` verfügbar sein.)*
+*(For LabyMod VoiceChat in the official launcher, Java 25 must be in `PATH` or set via the `OPENAUGI_JAVA25` environment variable.)*
 
 ### Prism Launcher
 
-Legt die Instanz **OpenAugi 1.8.9 VoiceChat** inkl. `OPENAUGI_JAVA25`-Konfiguration an:
+Creates the **OpenAugi 1.8.9 VoiceChat** instance with `OPENAUGI_JAVA25` preconfigured:
 
-**Linux (inkl. Flatpak):**
+**Linux (including Flatpak):**
 ```bash
 curl -fsSL https://raw.githubusercontent.com/daavexyz/OpenAugi-VoiceChat/main/install-prism.sh | bash
 ```
-Bestehende Instanz aktualisieren (behält Welten, Configs & Resourcepacks in `minecraft/`):
+Update an existing instance (keeps worlds, configs & resource packs in `minecraft/`):
 ```bash
 curl -fsSL https://raw.githubusercontent.com/daavexyz/OpenAugi-VoiceChat/main/install-prism.sh | bash -s -- --update
 ```
-Optional mit lokaler JAR oder eigenem Prism-Pfad:
+Optional flags for a local JAR or custom Prism path:
 ```bash
 bash install-prism.sh --jar ./OpenAugustus.jar --prism-root ~/.local/share/PrismLauncher
 ```
@@ -65,36 +65,36 @@ bash install-prism.sh --jar ./OpenAugustus.jar --prism-root ~/.local/share/Prism
 ```powershell
 irm https://raw.githubusercontent.com/daavexyz/OpenAugi-VoiceChat/main/install-prism.ps1 | iex
 ```
-Zum Aktualisieren einer bestehenden Instanz:
+Update an existing instance:
 ```powershell
 & ([scriptblock]::Create((irm https://raw.githubusercontent.com/daavexyz/OpenAugi-VoiceChat/main/install-prism.ps1))) -Update
 ```
 
 ---
 
-## Im Spiel
+## In-Game Usage
 
-- **Menü öffnen:** Taste **L**, über **Optionen → Voice Chat** oder über **Voice Chat** oben rechts im ClickGUI.
-- **ClickGUI-Integration:** Alle Schalter und Regler (Backend, Lautstärke, Effekte, HUD-Anzeigen) findest du auch unter **MISC → Voice Chat**. Mikrofon-/Lautsprecherauswahl und Gerätetests sind im **Voice Chat**-Fenster.
-- **Steuerung (umbelegbar unter *Steuerung → Mehrspieler*):**
-  - **L** – Voicechat-Menü öffnen
-  - **V** – Push-to-Talk halten
-  - **M** – Mikrofon stumm / aktiv schalten
-- **Audio Effects:** Bass-Boost, Overdrive, Opus-Modus (Sprache / Musik), automatische Mikrofonverstärkung (AGC) und Ausgangslimiter. Unter Linux listet die Mikrofonauswahl auch PulseAudio- und PipeWire-Quellen (inkl. virtueller Monitorquellen).
-- **HUD & Namensschilder:** Oben links werden Mikrofonstatus und aktive Sprecher angezeigt. Spieler, von denen dein Client in den letzten 5 Minuten Voicechat-Pakete empfangen hat, erhalten ein Mikrofon-Symbol am Namensschild (grün beim Sprechen, hell bei erkanntem Voicechat). Status, Sprecherliste und Namensschild-Symbole sind einzeln abschaltbar.
-- **Simple Voice Chat:** Im Menü auf **Simple Voice Chat** stellen oder beim ersten Start `-Dopenaugi.voiceBackend=SVC` als JVM-Argument übergeben. Server-seitig wird dafür das passende Plugin benötigt (für Spigot/Bukkit 1.8.8: [Simple Voice Chat Bukkit 2.6.18](https://modrinth.com/plugin/simple-voice-chat/version/bukkit-2.6.18)). **Off** deaktiviert den Voicechat.
+- **Open Voice Chat Menu:** Press **L**, go to **Options → Voice Chat**, or click **Voice Chat** in the top-right of the ClickGUI.
+- **ClickGUI Integration:** All toggles and sliders (backend, volume, audio effects, HUD indicators) are also available under **MISC → Voice Chat**. Microphone/speaker selection and device tests are in the **Voice Chat** window.
+- **Default Controls (rebindable under *Controls → Multiplayer*):**
+  - **L** – Open Voice Chat menu
+  - **V** – Hold for Push-to-Talk
+  - **M** – Mute / unmute microphone
+- **Audio Effects:** Bass boost, overdrive, Opus mode (voice / music), automatic microphone gain control (AGC), and output limiter. On Linux, the microphone list also includes active PulseAudio and PipeWire sources (including virtual monitor sources).
+- **HUD & Nameplate Icons:** Microphone status and active speakers are shown in the top-left HUD. Players from whom your client received voice packets in the last 5 minutes get a microphone icon next to their nameplate (green while speaking, light when voice chat is detected). Status, speaker list, and nameplate icons can each be toggled off.
+- **Simple Voice Chat:** Switch the backend to **Simple Voice Chat** in the menu or pass `-Dopenaugi.voiceBackend=SVC` as a JVM argument on first launch. The server must also run the matching plugin (for Spigot/Bukkit 1.8.8: [Simple Voice Chat Bukkit 2.6.18](https://modrinth.com/plugin/simple-voice-chat/version/bukkit-2.6.18)). **Off** disables voice chat completely.
 
 ---
 
-## Selbst bauen
+## Building from Source
 
-### Voraussetzungen
-- **JDK 8** (für den Minecraft-1.8.9-Client)
-- **JDK 17 oder JDK 21** (Gradle 8.14.3 Runtime)
-- **JDK 25** (für den LabyMod-Voice-Bridge-Prozess)
-- **`voicechat-fabric-2.6.18+26.1.2.jar`** (für den Opus-Codec und die Voice-Bridge)
+### Prerequisites
+- **JDK 8** (for the Minecraft 1.8.9 client)
+- **JDK 17 or JDK 21** (Gradle 8.14.3 runtime)
+- **JDK 25** (for the LabyMod voice bridge process)
+- **`voicechat-fabric-2.6.18+26.1.2.jar`** (for the Opus codec and voice bridge)
 
-### Build ausführen (Linux)
+### Build (Linux)
 ```bash
 git clone https://github.com/daavexyz/OpenAugi-VoiceChat.git
 cd OpenAugi-VoiceChat
@@ -103,13 +103,13 @@ JAVA_HOME=/usr/lib/jvm/java-21-openjdk ./gradlew build compatibilityJar \
   -PvoicechatJar="$HOME/Downloads/voicechat-fabric-2.6.18+26.1.2.jar"
 ```
 
-### Build-Artefakte & Start
-- Standalone-JAR: `build/libs/openaugustus-b4.23.3-all.jar`
-- Launcher-Dateien (z. B. für Prism): `build/compatibility/OpenAugustus/OpenAugustus.jar`
-- Der Client startet auf Java 8; der Voicechat nutzt `java` aus dem `PATH` oder die Umgebungsvariable `OPENAUGI_JAVA25` (Pfad zur Java-25-`bin/java`).
+### Build Artifacts & Running
+- Standalone JAR: `build/libs/openaugustus-b4.23.3-all.jar`
+- Launcher-compatible JAR & JSON: `build/compatibility/OpenAugustus/OpenAugustus.jar`
+- The client runs on Java 8; the voice chat bridge uses `java` from `PATH` or the `OPENAUGI_JAVA25` environment variable (pointing to Java 25's `bin/java`).
 
 <details>
-<summary>Original OpenAugustus Build & Run Hinweise</summary>
+<summary>Original OpenAugustus Build &amp; Run Commands</summary>
 
 ```powershell
 .\gradlew.bat clean build
