@@ -5,7 +5,9 @@ import java.io.IOException;
 import net.augustus.modules.Categorys;
 import net.augustus.modules.Module;
 import net.augustus.settings.BooleanValue;
+import net.augustus.settings.ColorSetting;
 import net.augustus.settings.DoubleValue;
+import net.augustus.settings.SettingGroup;
 import net.augustus.settings.StringValue;
 import net.minecraft.client.Minecraft;
 
@@ -26,6 +28,20 @@ public final class VoiceChatModule extends Module {
     public final BooleanValue statusIcon;
     public final BooleanValue nameTagIcons;
     public final BooleanValue talkingPlayers;
+    public final SettingGroup hudGroup;
+    public final StringValue hudStyle;
+    public final DoubleValue hudX;
+    public final DoubleValue hudY;
+    public final DoubleValue hudScale;
+    public final DoubleValue hudRadius;
+    public final BooleanValue useCustomFont;
+    public final BooleanValue showSpeakingWave;
+    public final DoubleValue nameTagIconScale;
+    public final BooleanValue nameTagBackground;
+    public final ColorSetting hudBackgroundColor;
+    public final ColorSetting activeColor;
+    public final ColorSetting readyColor;
+    public final ColorSetting mutedColor;
 
     public VoiceChatModule() {
         super("VoiceChat", "Voice Chat", new Color(129, 232, 166), Categorys.MISC);
@@ -50,6 +66,21 @@ public final class VoiceChatModule extends Module {
         statusIcon = bool("Mic status HUD", s -> s.showStatusIcon, (s, v) -> s.showStatusIcon = v);
         nameTagIcons = bool("Player voice icons", s -> s.showNameTagIcons, (s, v) -> s.showNameTagIcons = v);
         talkingPlayers = bool("Speaking player list", s -> s.showTalkingPlayers, (s, v) -> s.showTalkingPlayers = v);
+
+        hudGroup = new SettingGroup(this, "HUD & Icons");
+        hudStyle = new StringValue(this, "HUD style", "Modern", new String[]{"Modern", "Pill", "Minimal", "Classic"}, hudGroup);
+        hudX = new DoubleValue(this, "HUD X", 8, 0, 1000, 0, hudGroup);
+        hudY = new DoubleValue(this, "HUD Y", 8, 0, 600, 0, hudGroup);
+        hudScale = new DoubleValue(this, "HUD scale", 1.0, 0.5, 2.0, 2, hudGroup);
+        hudRadius = new DoubleValue(this, "Corner radius", 5.0, 0.0, 10.0, 1, hudGroup);
+        useCustomFont = new BooleanValue(this, "Custom font", true, hudGroup);
+        showSpeakingWave = new BooleanValue(this, "Speaking wave", true, hudGroup);
+        nameTagIconScale = new DoubleValue(this, "Nametag icon scale", 1.0, 0.5, 2.0, 2, hudGroup);
+        nameTagBackground = new BooleanValue(this, "Nametag background", true, hudGroup);
+        hudBackgroundColor = new ColorSetting(this, "Background color", new Color(14, 18, 26, 200), hudGroup);
+        activeColor = new ColorSetting(this, "Speaking color", new Color(129, 232, 166, 255), hudGroup);
+        readyColor = new ColorSetting(this, "Ready color", new Color(224, 238, 255, 255), hudGroup);
+        mutedColor = new ColorSetting(this, "Muted color", new Color(255, 110, 100, 255), hudGroup);
         setToggled(true);
     }
 

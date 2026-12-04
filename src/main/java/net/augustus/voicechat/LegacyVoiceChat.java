@@ -229,8 +229,14 @@ public final class LegacyVoiceChat {
     }
 
     private boolean captureMicrophone(Minecraft minecraft) {
-        return !settings.muted && Display.isActive() && minecraft.inGameHasFocus && minecraft.currentScreen == null
-                && (settings.voiceActivation || GameSettings.isKeyDown(minecraft.gameSettings.keyBindVoiceChat));
+        if (settings.muted) {
+            return false;
+        }
+        if (settings.voiceActivation) {
+            return true;
+        }
+        return Display.isActive() && minecraft.inGameHasFocus && minecraft.currentScreen == null
+                && GameSettings.isKeyDown(minecraft.gameSettings.keyBindVoiceChat);
     }
 
     public void close() {
