@@ -308,6 +308,8 @@ public class SoundManager {
                   ResourceLocation soundPoolEntryLocation = soundPoolEntry.getSoundPoolEntryLocation();
                   if (normalizedVolume == 0.0F) {
                      logger.debug(LOG_MARKER, "Skipped playing sound {}, volume was zero.", new Object[]{soundPoolEntryLocation});
+                  } else if (!hasSoundResource(soundPoolEntryLocation)) {
+                     logger.warn(LOG_MARKER, "Skipped missing sound {} to avoid CodecJOrbis deadlock.", new Object[]{soundPoolEntryLocation});
                   } else {
                      boolean flag = sound.canRepeat() && sound.getRepeatDelay() == 0;
                      String str = MathHelper.getRandomUuid(ThreadLocalRandom.current()).toString();
@@ -456,7 +458,7 @@ public class SoundManager {
 
          @Override
          public InputStream getInputStream() throws IOException {
-            return Minecraft.getMinecraft().getResourceManager().getResource(this.streamHandler.soundLocation).getInputStream();
+            return openSoundStream(this.streamHandler.soundLocation);
          }
 
          @Override
@@ -467,6 +469,28 @@ public class SoundManager {
             super(url2);
             this.streamHandler = obj;
          }
+      }
+   }
+
+   private static boolean hasSoundResource(ResourceLocation location) {
+      try (InputStream stream = openSoundStream(location)) {
+         return stream != null;
+      } catch (IOException ex) {
+         return false;
+      }
+   }
+
+   private static InputStream openSoundStream(ResourceLocation location) throws IOException {
+      try {
+         return Minecraft.getMinecraft().getResourceManager().getResource(location).getInputStream();
+      } catch (IOException ex) {
+         InputStream classpathStream = SoundManager.class.getResourceAsStream(
+            "/assets/" + location.getResourceDomain() + "/" + location.getResourcePath()
+         );
+         if (classpathStream != null) {
+            return classpathStream;
+         }
+         throw ex;
       }
    }
 
