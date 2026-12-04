@@ -35,6 +35,7 @@ public final class LegacyVoiceChat {
     private LabyVoiceSession labySession;
     private boolean announced;
     private boolean labyFailureReported;
+    private LabyVoiceSession.Mute announcedMute;
 
     public LegacyVoiceChat(NetworkManager connection) {
         this.connection = connection;
@@ -141,11 +142,16 @@ public final class LegacyVoiceChat {
         if (labySession != null) {
             String serverMsg;
             while ((serverMsg = labySession.serverMessages.poll()) != null) {
-                String formatted = serverMsg.startsWith("MUTED ")
-                        ? "\u00a7d[LabyVC] \u00a74\u00a7lMUTED \u00a7c" + serverMsg.substring(6)
-                        : "\u00a7d[LabyVC] \u00a7f" + serverMsg;
-                minecraft.thePlayer.addChatMessage(new ChatComponentText(formatted));
+                minecraft.thePlayer.addChatMessage(new ChatComponentText("§d[LabyVC] §f" + serverMsg));
             }
+            LabyVoiceSession.Mute mute = selfMute();
+            if (mute != null && (announcedMute == null || mute.expiresAt != announcedMute.expiresAt || !mute.reason.equals(announcedMute.reason))) {
+                minecraft.thePlayer.addChatMessage(new ChatComponentText("§d[LabyVC] §cYou are muted by LabyMod: "
+                        + mute.detail(System.currentTimeMillis())));
+            } else if (mute == null && announcedMute != null && !labySession.isClosed()) {
+                minecraft.thePlayer.addChatMessage(new ChatComponentText("§d[LabyVC] §aYou can speak again"));
+            }
+            announcedMute = mute;
             if (labySession.isClosed()) {
                 if (!labyFailureReported) {
                     String reason = labySession.lastServerMessage;
@@ -205,7 +211,7 @@ public final class LegacyVoiceChat {
     }
 
     boolean isTransmitting() {
-        return labySession != null && !labySession.isClosed() && labySession.audio.isTransmitting()
+        return labySession != null && labySession.isSubmittingAudio()
                 || session != null && !session.closed && session.audio.isTransmitting();
     }
 
@@ -219,12 +225,29 @@ public final class LegacyVoiceChat {
                 || (session != null && !session.closed && session.audio.hasVoicePresence(player));
     }
 
-    boolean isServerMuted() {
-        return labySession != null && !labySession.isClosed() && labySession.serverMuteMessage != null;
+    LabyVoiceSession.Mute selfMute() {
+        return labySession != null && !labySession.isClosed() ? labySession.ownMute() : null;
     }
 
-    String serverMuteMessage() {
-        return labySession != null ? labySession.serverMuteMessage : null;
+    boolean isLabyMuted(UUID player) {
+        return labySession != null && !labySession.isClosed() && labySession.muteFor(player) != null;
+    }
+
+    String audioError() {
+        VoiceChatAudio audio = labySession != null && !labySession.isClosed() ? labySession.audio
+                : session != null && !session.closed ? session.audio : null;
+        return audio == null ? null : audio.deviceError();
+    }
+
+    boolean canReconnect() {
+        return labySession != null && labySession.isClosed() && connection.isChannelOpen();
+    }
+
+    void reconnect(Minecraft minecraft) {
+        if (canReconnect()) {
+            closeSessions();
+            startBackend(minecraft);
+        }
     }
 
     public String status() {
@@ -238,9 +261,6 @@ public final class LegacyVoiceChat {
             if (labySession.isClosed()) {
                 return labySession.lastServerMessage != null && !labySession.lastServerMessage.isEmpty()
                         ? labySession.lastServerMessage : "LabyMod disconnected";
-            }
-            if (labySession.serverMuteMessage != null) {
-                return labySession.serverMuteMessage;
             }
             return labySession.connected ? "LabyMod connected" : "Connecting to LabyMod";
         }
@@ -279,6 +299,7 @@ public final class LegacyVoiceChat {
         }
         announced = false;
         labyFailureReported = false;
+        announcedMute = null;
     }
 
     private static VoiceChatAudio.Position audioPosition(EntityPlayer player) {

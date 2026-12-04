@@ -128,6 +128,8 @@ final class VoiceChatAudio {
     private volatile SourceDataLine speakers;
     private volatile boolean talking;
     private volatile boolean transmitting;
+    private volatile boolean inputUnavailable;
+    private volatile boolean outputUnavailable;
     private volatile VoiceChatSettings settings = new VoiceChatSettings();
     private volatile Scene scene = new Scene(null, 0, Collections.emptyMap());
 
@@ -157,6 +159,12 @@ final class VoiceChatAudio {
 
     void configure(VoiceChatSettings settings) {
         synchronized (microphoneSignal) {
+            if (!settings.microphone.equals(this.settings.microphone)) {
+                inputUnavailable = false;
+            }
+            if (!settings.speaker.equals(this.settings.speaker)) {
+                outputUnavailable = false;
+            }
             this.settings = settings;
             microphoneSignal.notifyAll();
         }
@@ -168,6 +176,18 @@ final class VoiceChatAudio {
 
     boolean isTransmitting() {
         return transmitting;
+    }
+
+    String deviceError() {
+        if (inputUnavailable && !settings.muted) {
+            return "Microphone unavailable";
+        }
+        return outputUnavailable && settings.speakerVolume > 0 ? "Speaker unavailable" : null;
+    }
+
+    void markSilent(UUID player) {
+        lastSpoken.remove(player);
+        incoming.removeIf(sound -> player.equals(sound.sender));
     }
 
     boolean isSpeaking(UUID player) {
@@ -235,6 +255,7 @@ final class VoiceChatAudio {
                     int hangover = 0;
                     while (talking && !closed.getAsBoolean() && settings.microphone.equals(inputDevice)
                             && settings.musicEncoding == musicEncoding && input.read(pcm) == pcm.length) {
+                        inputUnavailable = false;
                         VoiceChatSettings current = settings;
                         if (!talking || closed.getAsBoolean() || current.muted) {
                             break;
@@ -264,12 +285,15 @@ final class VoiceChatAudio {
                         microphoneSender.send(compressed, 0, sequence++);
                     }
                 } catch (LineUnavailableException | IllegalArgumentException | SecurityException ex) {
-                    if (!closed.getAsBoolean()) {
-                        LOGGER.warn("Could not open the selected microphone", ex);
-                    }
-                    synchronized (microphoneSignal) {
-                        while (talking && !closed.getAsBoolean() && settings.microphone.equals(inputDevice)) {
-                            microphoneSignal.wait();
+                    if (!closed.getAsBoolean() && talking && settings.microphone.equals(inputDevice)) {
+                        if (!inputUnavailable) {
+                            LOGGER.warn("Could not read the selected microphone", ex);
+                        }
+                        inputUnavailable = true;
+                        synchronized (microphoneSignal) {
+                            if (talking && !closed.getAsBoolean() && settings.microphone.equals(inputDevice)) {
+                                microphoneSignal.wait(2000);
+                            }
                         }
                     }
                 } finally {
@@ -293,7 +317,7 @@ final class VoiceChatAudio {
         byte[] stereo = new byte[mixed.length * 2];
         VoiceChatEffects.Playback effects = new VoiceChatEffects.Playback();
         String outputDevice = "";
-        VoiceChatSettings failedOutput = null;
+        long nextOutputAttempt = System.nanoTime();
         long lastIndicatorCleanup = System.nanoTime();
         try {
             while (!closed.getAsBoolean()) {
@@ -328,11 +352,16 @@ final class VoiceChatAudio {
                     }
                 }
                 VoiceChatSettings current = settings;
-                if (speakers != null && !outputDevice.equals(current.speaker)) {
-                    speakers.close();
-                    speakers = null;
+                if (!outputDevice.equals(current.speaker)) {
+                    if (speakers != null) {
+                        speakers.close();
+                        speakers = null;
+                    }
+                    outputDevice = current.speaker;
+                    nextOutputAttempt = now;
                 }
-                if (playing && current.speakerVolume > 0 && !closed.getAsBoolean() && failedOutput != current) {
+                if (playing && current.speakerVolume > 0 && !closed.getAsBoolean()
+                        && (speakers != null || now - nextOutputAttempt >= 0)) {
                     if (speakers == null) {
                         outputDevice = current.speaker;
                         try {
@@ -343,14 +372,18 @@ final class VoiceChatAudio {
                             }
                             output.open(STEREO, stereo.length * 3);
                             output.start();
+                            outputUnavailable = false;
                         } catch (LineUnavailableException | IllegalArgumentException | SecurityException ex) {
                             if (speakers != null) {
                                 speakers.close();
                                 speakers = null;
                             }
-                            failedOutput = current;
-                            if (!closed.getAsBoolean()) {
-                                LOGGER.warn("Could not open the selected speaker", ex);
+                            nextOutputAttempt = now + TimeUnit.SECONDS.toNanos(2);
+                            if (!closed.getAsBoolean() && settings.speaker.equals(outputDevice)) {
+                                if (!outputUnavailable) {
+                                    LOGGER.warn("Could not open the selected speaker", ex);
+                                }
+                                outputUnavailable = true;
                             }
                             continue;
                         }

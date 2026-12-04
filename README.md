@@ -81,7 +81,8 @@ Update an existing instance:
   - **V** – Hold for Push-to-Talk
   - **M** – Mute / unmute microphone
 - **Effects:** Bass boost, overdrive, Opus mode (voice / music), automatic microphone gain control (AGC), and output limiter. The microphone picker on Linux also lists active PulseAudio and PipeWire sources, including virtual monitor sources.
-- **Display:** Toggle the microphone status, speaker list, and nameplate icons. The microphone icon appears directly to the right of a voice chat participant’s name. It lights up green with an animated indicator while they speak, and the Display tab previews both states.
+- **Display:** Toggle the microphone status, speaker list, and nameplate icons. The microphone icon appears directly to the right of a voice chat participant’s name. It shows green meter bars while they speak and a slashed microphone when LabyMod reports a mute. The Display tab previews all three states.
+- **LabyMod moderation:** An account mute appears in the HUD, chat, and Voice Chat menu. The menu shows any available reason and the remaining time. Receiving audio stays available during an account mute.
 - **Simple Voice Chat:** Switch the backend to **Simple Voice Chat** in the menu or pass `-Dopenaugi.voiceBackend=SVC` as a JVM argument on first launch. The server must also run the matching plugin (for Spigot/Bukkit 1.8.8: [Simple Voice Chat Bukkit 2.6.18](https://modrinth.com/plugin/simple-voice-chat/version/bukkit-2.6.18)). **Off** disables voice chat completely.
 
 ---

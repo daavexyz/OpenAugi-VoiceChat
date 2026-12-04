@@ -19,11 +19,12 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -32,14 +33,53 @@ final class LabyVoiceSession implements AutoCloseable {
     private static final Logger LOGGER = LogManager.getLogger("OpenAugi Voice Chat");
     private static final String BRIDGE_RESOURCE = "/openaugi-laby-voice-bridge.jar";
 
+    private static final long SEND_ACTIVITY_NANOS = TimeUnit.MILLISECONDS.toNanos(500);
+
+    static final class Mute {
+        final long expiresAt;
+        final String reason;
+
+        Mute(long expiresAt, String reason) {
+            this.expiresAt = expiresAt;
+            this.reason = reason;
+        }
+
+        boolean isActive(long now) {
+            return expiresAt > now;
+        }
+
+        String remaining(long now) {
+            if (expiresAt == Long.MAX_VALUE) {
+                return "Permanent";
+            }
+            long seconds = Math.max(0, expiresAt - now) / 1000;
+            long minutes = seconds / 60;
+            if (minutes >= 1440) {
+                return minutes / 1440 + "d " + (minutes / 60) % 24 + "h";
+            }
+            if (minutes >= 60) {
+                return minutes / 60 + "h " + minutes % 60 + "m";
+            }
+            return minutes > 0 ? minutes + "m" : seconds + "s";
+        }
+
+        String detail(long now) {
+            String duration = remaining(now);
+            return reason.isEmpty() ? duration : reason + " (" + duration + ")";
+        }
+    }
+
     private final InetSocketAddress server;
     private final MinecraftSessionService sessionService;
     private final Session account;
+    private final UUID selfId;
     private final AtomicBoolean closed = new AtomicBoolean();
     private final ArrayBlockingQueue<byte[]> outgoingAudio = new ArrayBlockingQueue<>(8);
     final ConcurrentLinkedQueue<String> serverMessages = new ConcurrentLinkedQueue<>();
     volatile String lastServerMessage;
-    volatile String serverMuteMessage;
+    private final Map<UUID, Mute> mutes = new ConcurrentHashMap<>();
+    private volatile long transmitAfter;
+    private volatile long lastSubmitted = System.nanoTime() - SEND_ACTIVITY_NANOS;
     final VoiceChatAudio audio = new VoiceChatAudio(closed::get, this::sendMicrophone, LabyVoicePipe.MAX_OPUS_SIZE);
     private volatile Set<UUID> visible = Collections.emptySet();
     private volatile Process bridge;
@@ -50,6 +90,7 @@ final class LabyVoiceSession implements AutoCloseable {
         this.server = server;
         this.sessionService = sessionService;
         this.account = account;
+        this.selfId = account.getProfile().getId();
     }
 
     void start() {
@@ -61,8 +102,45 @@ final class LabyVoiceSession implements AutoCloseable {
     }
 
     void update(VoiceChatAudio.Scene scene, boolean talking) {
-        audio.update(scene, talking);
+        audio.update(scene, talking && canSendAudio());
         visible = scene.players.keySet();
+    }
+
+    Mute ownMute() {
+        return muteFor(selfId);
+    }
+
+    Mute muteFor(UUID player) {
+        Mute mute = mutes.get(player);
+        if (mute != null && !mute.isActive(System.currentTimeMillis())) {
+            mutes.remove(player, mute);
+            return null;
+        }
+        return mute;
+    }
+
+    boolean isSubmittingAudio() {
+        return canSendAudio() && audio.isTransmitting()
+                && System.nanoTime() - lastSubmitted < SEND_ACTIVITY_NANOS;
+    }
+
+    private boolean canSendAudio() {
+        return connected && !closed.get() && System.nanoTime() - transmitAfter >= 0 && ownMute() == null;
+    }
+
+    private void updateMute(UUID player, long expiresAt, String reason) {
+        if (expiresAt <= System.currentTimeMillis()) {
+            mutes.remove(player);
+            return;
+        }
+
+        mutes.put(player, new Mute(expiresAt, reason));
+        if (selfId.equals(player)) {
+            outgoingAudio.clear();
+            audio.pauseMicrophone();
+        } else {
+            audio.markSilent(player);
+        }
     }
 
     private void run() {
@@ -90,7 +168,7 @@ final class LabyVoiceSession implements AutoCloseable {
                 output.writeByte(LabyVoicePipe.CONNECT);
                 output.writeUTF(server.getHostString());
                 output.writeShort(server.getPort());
-                LabyVoicePipe.writePlayer(output, account.getProfile().getId());
+                LabyVoicePipe.writePlayer(output, selfId);
                 output.flush();
                 VoiceChatSession.startWorker("LabyMod voice output", () -> writeAudioAndPlayers(output));
                 readBridge(input, output);
@@ -135,6 +213,7 @@ final class LabyVoiceSession implements AutoCloseable {
                     break;
                 case LabyVoicePipe.CONNECTED:
                     if (!connected) {
+                        transmitAfter = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(600);
                         connected = true;
                         audio.start();
                     }
@@ -145,29 +224,31 @@ final class LabyVoiceSession implements AutoCloseable {
                     long sequence = frame.getLong();
                     byte[] opus = new byte[frame.remaining()];
                     frame.get(opus);
-                    audio.enqueue(new VoiceChatAudio.Sound(sender, sender, VoiceChatProtocol.ENTITY_SOUND,
-                            null, opus, sequence, voiceDistance));
+                    if (muteFor(sender) == null) {
+                        audio.enqueue(new VoiceChatAudio.Sound(sender, sender, VoiceChatProtocol.ENTITY_SOUND,
+                                null, opus, sequence, voiceDistance));
+                    }
                     break;
                 case LabyVoicePipe.PLAYER_DISCOVERED:
                     audio.markDiscovered(LabyVoicePipe.readPlayer(input));
                     break;
                 case LabyVoicePipe.PLAYER_DISAPPEARED:
-                    audio.markDisappeared(LabyVoicePipe.readPlayer(input));
+                    UUID disappeared = LabyVoicePipe.readPlayer(input);
+                    if (!selfId.equals(disappeared)) {
+                        mutes.remove(disappeared);
+                        audio.markDisappeared(disappeared);
+                    }
                     break;
                 case LabyVoicePipe.SERVER_MESSAGE:
                     String msg = input.readUTF();
                     lastServerMessage = msg;
                     serverMessages.offer(msg);
                     break;
-                case LabyVoicePipe.SELF_MUTED:
-                    String muteMsg = input.readUTF();
-                    if (!muteMsg.equals(serverMuteMessage)) {
-                        serverMuteMessage = muteMsg;
-                        serverMessages.offer(muteMsg);
-                    }
+                case LabyVoicePipe.MUTE_STATUS:
+                    updateMute(LabyVoicePipe.readPlayer(input), input.readLong(), input.readUTF());
                     break;
-                case LabyVoicePipe.SELF_UNMUTED:
-                    serverMuteMessage = null;
+                case LabyVoicePipe.AUDIO_SUBMITTED:
+                    lastSubmitted = System.nanoTime();
                     break;
                 case LabyVoicePipe.DISCONNECTED:
                     return;
@@ -193,43 +274,61 @@ final class LabyVoiceSession implements AutoCloseable {
     private void writeAudioAndPlayers(DataOutputStream output) {
         Set<UUID> sent = Collections.emptySet();
         final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(25);
-        long nextVisibility = System.nanoTime();
+        long nextVisibility = 0;
+        long nextFullVisibility = 0;
+        long nextMuteRequest = 0;
+        boolean initialSync = true;
         try {
             while (!closed.get()) {
                 byte[] audioFrame = outgoingAudio.poll(100, TimeUnit.MILLISECONDS);
                 if (closed.get()) {
                     break;
                 }
+                long now = System.nanoTime();
                 if (!connected) {
-                    if (System.nanoTime() - deadline >= 0) {
+                    if (now - deadline >= 0) {
                         throw new IOException("Timed out connecting to LabyMod Voice Chat");
                     }
                     continue;
                 }
+                if (initialSync) {
+                    // Let the voice service process the Minecraft server switch before sending the first roster.
+                    nextVisibility = transmitAfter;
+                    nextFullVisibility = nextVisibility;
+                    nextMuteRequest = nextVisibility;
+                    initialSync = false;
+                }
 
                 synchronized (output) {
-                    if (audioFrame != null) {
-                        output.writeByte(LabyVoicePipe.SEND_AUDIO);
-                        LabyVoicePipe.writeAudio(output, audioFrame);
-                        output.flush();
-                    }
-                    long now = System.nanoTime();
                     Set<UUID> players = visible;
-                    if (now - nextVisibility >= 0 && !sent.equals(players)) {
+                    boolean full = now - nextFullVisibility >= 0;
+                    if (now - nextVisibility >= 0 && (full || !sent.equals(players))) {
                         List<UUID> snapshot = new ArrayList<>(players);
-                        if (snapshot.size() > LabyVoicePipe.MAX_PLAYERS) {
-                            Collections.sort(snapshot);
-                            snapshot = snapshot.subList(0, LabyVoicePipe.MAX_PLAYERS);
+                        Collections.sort(snapshot);
+                        if (snapshot.size() >= LabyVoicePipe.MAX_PLAYERS) {
+                            snapshot = snapshot.subList(0, LabyVoicePipe.MAX_PLAYERS - 1);
                         }
-                        output.writeByte(LabyVoicePipe.VISIBLE_PLAYERS);
-                        output.writeShort(snapshot.size());
+                        output.writeByte(full ? LabyVoicePipe.FULL_VISIBILITY : LabyVoicePipe.VISIBLE_PLAYERS);
+                        output.writeShort(snapshot.size() + 1);
+                        LabyVoicePipe.writePlayer(output, selfId);
                         for (UUID player : snapshot) {
                             LabyVoicePipe.writePlayer(output, player);
                         }
-                        output.flush();
-                        sent = new HashSet<>(players);
+                        sent = players;
                         nextVisibility = now + TimeUnit.MILLISECONDS.toNanos(200);
+                        if (full) {
+                            nextFullVisibility = now + TimeUnit.SECONDS.toNanos(30);
+                        }
                     }
+                    if (now - nextMuteRequest >= 0) {
+                        output.writeByte(LabyVoicePipe.REQUEST_MUTE_STATUS);
+                        nextMuteRequest = now + TimeUnit.SECONDS.toNanos(15);
+                    }
+                    if (audioFrame != null && canSendAudio()) {
+                        output.writeByte(LabyVoicePipe.SEND_AUDIO);
+                        LabyVoicePipe.writeAudio(output, audioFrame);
+                    }
+                    output.flush();
                 }
             }
         } catch (InterruptedException ex) {
@@ -252,11 +351,15 @@ final class LabyVoiceSession implements AutoCloseable {
     }
 
     private void sendMicrophone(byte[] opus, int length, long sequence) {
-        if (!closed.get() && connected) {
+        if (canSendAudio()) {
             ByteBuffer frame = ByteBuffer.allocate(Long.BYTES + length);
             frame.putLong(sequence);
             frame.put(opus, 0, length);
-            outgoingAudio.offer(frame.array());
+            byte[] data = frame.array();
+            if (!outgoingAudio.offer(data)) {
+                outgoingAudio.poll();
+                outgoingAudio.offer(data);
+            }
         }
     }
 

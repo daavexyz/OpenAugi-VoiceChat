@@ -19,8 +19,10 @@ final class LabyVoicePipe {
     static final int PLAYER_DISCOVERED = 10;
     static final int PLAYER_DISAPPEARED = 11;
     static final int SERVER_MESSAGE = 12;
-    static final int SELF_MUTED = 13;
-    static final int SELF_UNMUTED = 14;
+    static final int MUTE_STATUS = 13;
+    static final int FULL_VISIBILITY = 14;
+    static final int REQUEST_MUTE_STATUS = 15;
+    static final int AUDIO_SUBMITTED = 16;
     static final int MAX_OPUS_SIZE = 1275;
     static final int MAX_FRAME_SIZE = Long.BYTES + MAX_OPUS_SIZE;
     static final int MAX_PLAYERS = 1024;

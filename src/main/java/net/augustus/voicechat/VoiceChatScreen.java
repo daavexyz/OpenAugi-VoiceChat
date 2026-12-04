@@ -35,10 +35,12 @@ public final class VoiceChatScreen extends GuiScreen {
     private static final int EFFECTS_TAB = 17;
     private static final int DISPLAY_TAB = 18;
     private static final int FX_MODE = 19;
+    private static final int RECONNECT = 20;
     private static final int PANEL_HEIGHT = 218;
     static final int TEXT = 0xFFE9EFF7;
     static final int SECONDARY_TEXT = 0xFFADBCCE;
     private static final int ACTIVE_TEXT = 0xFF9DE6B6;
+    private static final int ALERT_TEXT = 0xFFFFAAAA;
     private static final int PANEL = 0xF5121B27;
     private static final int CONTROL = 0xFF202C3A;
     private static final int HOVER = 0xFF2C3D4E;
@@ -50,6 +52,7 @@ public final class VoiceChatScreen extends GuiScreen {
     private VoiceChatDevices.Device chosenMicrophone;
     private List<VoiceChatDevices.Device> speakers;
     private GuiButton backend;
+    private GuiButton reconnect;
     private GuiButton microphone;
     private GuiButton speaker;
     private GuiButton activation;
@@ -105,6 +108,8 @@ public final class VoiceChatScreen extends GuiScreen {
             initDisplay(left, right, half, innerWidth);
         }
         int rightEdge = left + innerWidth;
+        reconnect = add(RECONNECT, left, top + 190, 86, "Reconnect");
+        reconnect.visible = false;
         add(CANCEL, rightEdge - 144, top + 190, 68, "Cancel");
         add(SAVE, rightEdge - 70, top + 190, 70, "Save").primary = true;
         updateLabels();
@@ -275,6 +280,12 @@ public final class VoiceChatScreen extends GuiScreen {
                 stopPreview();
                 preview = new VoiceChatPreview(false, draft);
                 break;
+            case RECONNECT:
+                NetHandlerPlayClient connection = mc.getNetHandler();
+                if (connection != null && draft.backend == mc.getVoiceChatSettings().backend) {
+                    connection.getVoiceChat().reconnect(mc);
+                }
+                break;
             case SAVE:
                 autosave();
                 if (saveError == null) {
@@ -322,13 +333,21 @@ public final class VoiceChatScreen extends GuiScreen {
         drawString(fontRendererObj, "Voice Chat", left + 16, top + 10, TEXT);
 
         NetHandlerPlayClient connection = mc.getNetHandler();
+        LegacyVoiceChat voiceChat = connection == null ? null : connection.getVoiceChat();
         boolean pendingBackend = draft.backend != mc.getVoiceChatSettings().backend;
-        boolean connected = !pendingBackend && connection != null && connection.getVoiceChat().isConnected();
-        String status = pendingBackend ? "Save to switch service"
+        LabyVoiceSession.Mute labyMute = voiceChat == null || pendingBackend ? null : voiceChat.selfMute();
+        String audioError = voiceChat == null || pendingBackend ? null : voiceChat.audioError();
+        boolean connected = !pendingBackend && voiceChat != null && voiceChat.isConnected();
+        reconnect.visible = !pendingBackend && voiceChat != null && voiceChat.canReconnect();
+        String status = pendingBackend ? "Could not apply voice service"
+                : labyMute != null ? "Muted by LabyMod"
                 : draft.backend == VoiceChatSettings.Backend.OFF ? "Voice chat off"
-                : connection == null ? "Join a multiplayer server" : connection.getVoiceChat().status();
-        int statusColor = connected ? ACTIVE_TEXT : SECONDARY_TEXT;
-        VoiceChatHud.drawMicrophone(left, top + 10, statusColor, draft.backend == VoiceChatSettings.Backend.OFF, false);
+                : audioError != null ? audioError
+                : voiceChat == null ? "Join a multiplayer server" : voiceChat.status();
+        int statusColor = labyMute != null || audioError != null || reconnect.visible ? ALERT_TEXT
+                : connected ? ACTIVE_TEXT : SECONDARY_TEXT;
+        VoiceChatHud.drawMicrophone(left, top + 10, statusColor,
+                labyMute != null || draft.backend == VoiceChatSettings.Backend.OFF, false);
         int statusWidth = panelWidth - 166;
         drawString(fontRendererObj, fit(fontRendererObj, status, statusWidth), left + 16, top + 21, statusColor);
         drawRect(left, top + 56, right, top + 57, BORDER);
@@ -347,6 +366,8 @@ public final class VoiceChatScreen extends GuiScreen {
             int meterX = left + fontRendererObj.getStringWidth("Input level") + 8;
             drawRect(meterX, y, right, y + 4, BORDER);
             drawRect(meterX, y, meterX + (right - meterX) * preview.peak() / 100, y + 4, ACTIVE_TEXT);
+        } else if (labyMute != null) {
+            drawMessage(labyMute.detail(System.currentTimeMillis()), ALERT_TEXT);
         } else if (tab == AUDIO_TAB && !draft.voiceActivation) {
             int keyCode = mc.gameSettings.keyBindVoiceChat.getKeyCode();
             String hint = keyCode == 0 ? "Set a push-to-talk key in Controls" : "Hold " + GameSettings.getKeyDisplayString(keyCode) + " to speak";
@@ -355,7 +376,10 @@ public final class VoiceChatScreen extends GuiScreen {
 
         updateLabels();
         super.drawScreen(mouseX, mouseY, partialTicks);
-        if (tab == AUDIO_TAB && microphone.isMouseOver()) {
+        if (labyMute != null && mouseX >= left && mouseX < left + 16 + statusWidth && mouseY >= top + 9 && mouseY < top + 31) {
+            String detail = labyMute.detail(System.currentTimeMillis());
+            drawHoveringText(fontRendererObj.listFormattedStringToWidth(detail, Math.max(120, panelWidth - 40)), mouseX, mouseY);
+        } else if (tab == AUDIO_TAB && microphone.isMouseOver()) {
             drawHoveringText(Collections.singletonList(microphoneLabel()), mouseX, mouseY);
         } else if (tab == AUDIO_TAB && speaker.isMouseOver()) {
             drawHoveringText(Collections.singletonList(deviceLabel(speakers, draft.speaker)), mouseX, mouseY);
@@ -371,22 +395,24 @@ public final class VoiceChatScreen extends GuiScreen {
 
     private void drawNametagPreview(int left, int right) {
         drawString(fontRendererObj, "Nametag preview", left, top + 115, SECONDARY_TEXT);
-        String text = mc.thePlayer != null ? mc.thePlayer.getName() : "Player";
+        int column = (right - left) / 3;
+        String name = mc.thePlayer != null ? mc.thePlayer.getName() : "Player";
+        String text = fit(fontRendererObj, name, column - 26);
         int labelWidth = fontRendererObj.getStringWidth(text);
-        int center = (left + right) / 2;
-        drawPreviewName(text, left + (center - left) / 2, labelWidth, false);
-        drawPreviewName(text, center + (right - center) / 2, labelWidth, true);
+        drawPreviewName(text, left + column / 2, labelWidth, "Ready", false, false);
+        drawPreviewName(text, left + column + column / 2, labelWidth, "Speaking", true, false);
+        drawPreviewName(text, left + 2 * column + column / 2, labelWidth, "LabyMod mute", false, true);
     }
 
-    private void drawPreviewName(String name, int center, int labelWidth, boolean speaking) {
+    private void drawPreviewName(String name, int center, int labelWidth, String label, boolean speaking, boolean muted) {
         int x = center - labelWidth / 2;
         int y = top + 133;
         drawRect(x - 1, y - 1, x + labelWidth + 1, y + 8, 0x40000000);
         drawString(fontRendererObj, name, x, y, TEXT);
         if (draft.showNameTagIcons) {
-            VoiceChatHud.drawNameTagBadge(x + labelWidth, y + 4, speaking);
+            VoiceChatHud.drawNameTagBadge(x + labelWidth, y + 4, speaking, muted);
         }
-        drawCenteredString(fontRendererObj, speaking ? "Speaking" : "Ready", center, y + 17, SECONDARY_TEXT);
+        drawCenteredString(fontRendererObj, label, center, y + 17, muted ? ALERT_TEXT : SECONDARY_TEXT);
     }
 
     static void drawPanel(int x, int y, int width, int height) {

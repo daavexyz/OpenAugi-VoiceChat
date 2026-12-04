@@ -50,15 +50,17 @@ public final class VoiceChatHud {
         int muted = color(mod != null ? mod.mutedColor : null, 0, DEFAULT_MUTED);
         List<Row> rows = new ArrayList<>(6);
 
-        if (settings.showStatusIcon) {
+        LabyVoiceSession.Mute labyMute = voiceChat.selfMute();
+        String audioError = voiceChat.audioError();
+        if (labyMute != null) {
+            rows.add(new Row("LabyMod mute · " + labyMute.remaining(System.currentTimeMillis()), muted, true, false, false));
+        } else if (settings.showStatusIcon) {
             if (settings.backend == VoiceChatSettings.Backend.OFF) {
                 rows.add(new Row("Voice chat off", DISCONNECTED, true, false, false));
-            } else if (voiceChat.isServerMuted()) {
-                rows.add(new Row(voiceChat.serverMuteMessage(), muted, true, false, false));
             } else if (settings.muted) {
                 rows.add(new Row("Mic muted", muted, true, false, false));
             } else if (voiceChat.isTransmitting()) {
-                rows.add(new Row("Speaking", active, false, false, true));
+                rows.add(new Row("Sending voice", active, false, false, true));
             } else if (voiceChat.isConnected()) {
                 String key = GameSettings.getKeyDisplayString(minecraft.gameSettings.keyBindVoiceChat.getKeyCode());
                 String label = settings.voiceActivation || minecraft.gameSettings.keyBindVoiceChat.getKeyCode() == 0
@@ -68,7 +70,11 @@ public final class VoiceChatHud {
                 String label = voiceChat.status().startsWith("Connecting") ? "Connecting voice…" : "Voice disconnected";
                 rows.add(new Row(label, DISCONNECTED, false, false, false));
             }
-            if (settings.backend != VoiceChatSettings.Backend.OFF && settings.speakerVolume == 0) {
+        }
+        if (settings.showStatusIcon && settings.backend != VoiceChatSettings.Backend.OFF) {
+            if (audioError != null) {
+                rows.add(new Row(audioError, muted, true, "Speaker unavailable".equals(audioError), false));
+            } else if (settings.speakerVolume == 0) {
                 rows.add(new Row("Output muted", muted, true, true, false));
             }
         }
@@ -77,7 +83,7 @@ public final class VoiceChatHud {
         if (settings.showTalkingPlayers && voiceChat.isConnected()) {
             for (Object entry : minecraft.theWorld.playerEntities) {
                 EntityPlayer player = (EntityPlayer) entry;
-                if (player != minecraft.thePlayer && voiceChat.isSpeaking(player.getUniqueID())) {
+                if (player != minecraft.thePlayer && !voiceChat.isLabyMuted(player.getUniqueID()) && voiceChat.isSpeaking(player.getUniqueID())) {
                     int speakerColor = color(mod != null ? mod.activeColor : null, rows.size() * 12, DEFAULT_ACTIVE);
                     rows.add(new Row(player.getName(), speakerColor, false, false, true));
                     if (rows.size() - statusRows == 4) {
@@ -105,9 +111,14 @@ public final class VoiceChatHud {
             panelWidth = Math.max(panelWidth, row.width);
         }
 
+        float x = mod != null ? (float) mod.hudX.getValue() : 8.0F;
+        float yOffset = mod != null ? (float) mod.hudY.getValue() : 8.0F;
+        if (x == 8.0F && yOffset == 8.0F && ClientManagers.moduleManager != null
+                && ClientManagers.moduleManager.debugInformation.isToggled()) {
+            yOffset = 28.0F;
+        }
         GlStateManager.pushMatrix();
-        GlStateManager.translate(mod != null ? (float) mod.hudX.getValue() : 8.0F,
-                mod != null ? (float) mod.hudY.getValue() : 8.0F, 0.0F);
+        GlStateManager.translate(x, yOffset, 0.0F);
         float scale = mod != null ? (float) mod.hudScale.getValue() : 1.0F;
         GlStateManager.scale(scale, scale, 1.0F);
         if (grouped) {
@@ -152,15 +163,17 @@ public final class VoiceChatHud {
         }
         LegacyVoiceChat voiceChat = connection.getVoiceChat();
         UUID playerId = entity.getUniqueID();
-        boolean speaking = voiceChat.isSpeaking(playerId);
-        if (speaking || voiceChat.hasVoicePresence(playerId)) {
-            drawNameTagBadge(textRight, centerY, speaking);
+        boolean muted = voiceChat.isLabyMuted(playerId);
+        boolean speaking = !muted && voiceChat.isSpeaking(playerId);
+        if (muted || speaking || voiceChat.hasVoicePresence(playerId)) {
+            drawNameTagBadge(textRight, centerY, speaking, muted);
         }
     }
 
-    static void drawNameTagBadge(float textRight, float centerY, boolean speaking) {
+    static void drawNameTagBadge(float textRight, float centerY, boolean speaking, boolean muted) {
         VoiceChatModule mod = module();
-        int icon = speaking ? color(mod != null ? mod.activeColor : null, 0, DEFAULT_ACTIVE)
+        int icon = muted ? color(mod != null ? mod.mutedColor : null, 0, DEFAULT_MUTED)
+                : speaking ? color(mod != null ? mod.activeColor : null, 0, DEFAULT_ACTIVE)
                 : color(mod != null ? mod.readyColor : null, 0, DEFAULT_READY);
         int background = color(mod != null ? mod.hudBackgroundColor : null, 0, DEFAULT_BACKGROUND);
         float scale = mod != null ? (float) mod.nameTagIconScale.getValue() : 1.0F;
@@ -169,13 +182,13 @@ public final class VoiceChatHud {
 
         GlStateManager.pushMatrix();
         GlStateManager.translate(textRight + 3.0F, centerY, 0.0F);
-        GlStateManager.scale(scale * 0.75F, scale * 0.75F, 1.0F);
+        GlStateManager.scale(scale * 0.65F, scale * 0.65F, 1.0F);
         if (mod == null || mod.nameTagBackground.getValue()) {
             float radius = mod != null ? Math.min(4.0F, (float) mod.hudRadius.getValue()) : 4.0F;
             // Keep the world renderer's active shader while drawing in the label plane.
             RenderUtil.drawRoundedRectGl(0, -6.5F, badgeWidth, 6.5F, radius, 9, true, true, true, true, background);
         }
-        drawMicrophone(1.0F, -5.75F, icon, false, wave);
+        drawMicrophone(1.0F, -5.75F, icon, muted, wave);
         GlStateManager.popMatrix();
     }
 
