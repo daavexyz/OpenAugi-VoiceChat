@@ -14,6 +14,7 @@ import net.minecraft.client.Minecraft;
 /** Voice-chat controls rendered in Augustus' normal ClickGUI settings panel. */
 public final class VoiceChatModule extends Module {
     public final StringValue backend;
+    public final StringValue fxMode;
     public final DoubleValue microphoneGain;
     public final DoubleValue speakerVolume;
     public final DoubleValue threshold;
@@ -52,11 +53,14 @@ public final class VoiceChatModule extends Module {
         setDescription("Voice Chat controls. Use the Voice Chat button in this ClickGUI for microphone and speaker selection.");
         backend = (StringValue) new StringValue(this, "Voice service", backendName(Minecraft.getMinecraft().getVoiceChatSettings().backend), new String[]{"LabyMod", "Simple Voice Chat", "Off"})
                 .withChangeListener(() -> change(s -> s.backend = backendValue()));
-        microphoneGain = decimal("Mic gain", 0, 200, s -> s.microphoneGain, (s, v) -> s.microphoneGain = v);
+        fxMode = (StringValue) new StringValue(this, "FX mode", fxModeName(Minecraft.getMinecraft().getVoiceChatSettings().fxMode),
+                new String[]{"Normal", "Earrape", "Bass Boost", "Radio", "Robot", "Bitcrush"})
+                .withChangeListener(() -> change(s -> s.fxMode = fxModeValue()));
+        microphoneGain = decimal("Mic gain", 0, 400, s -> s.microphoneGain, (s, v) -> s.microphoneGain = v);
         speakerVolume = decimal("Voice volume", 0, 200, s -> s.speakerVolume, (s, v) -> s.speakerVolume = v);
         threshold = decimal("Voice threshold", 1, 80, s -> s.threshold, (s, v) -> s.threshold = v);
         range = decimal("LabyMod range", 8, 96, s -> s.labyRange, (s, v) -> s.labyRange = v);
-        bassBoost = decimal("Bass boost", 0, 5, s -> s.bassBoost, (s, v) -> s.bassBoost = v);
+        bassBoost = decimal("Bass boost", 0, 10, s -> s.bassBoost, (s, v) -> s.bassBoost = v);
         voiceActivation = bool("Voice activation", s -> s.voiceActivation, (s, v) -> s.voiceActivation = v);
         muted = bool("Microphone muted", s -> s.muted, (s, v) -> s.muted = v);
         overdrive = bool("Overdrive", s -> s.overdrive, (s, v) -> s.overdrive = v);
@@ -126,6 +130,20 @@ public final class VoiceChatModule extends Module {
     private static String backendName(VoiceChatSettings.Backend value) {
         return value == VoiceChatSettings.Backend.SVC ? "Simple Voice Chat"
                 : value == VoiceChatSettings.Backend.OFF ? "Off" : "LabyMod";
+    }
+
+    private VoiceChatSettings.FxMode fxModeValue() {
+        String value = fxMode.getSelectedValue();
+        for (VoiceChatSettings.FxMode mode : VoiceChatSettings.FxMode.values()) {
+            if (mode.label.equals(value)) {
+                return mode;
+            }
+        }
+        return VoiceChatSettings.FxMode.NORMAL;
+    }
+
+    private static String fxModeName(VoiceChatSettings.FxMode value) {
+        return value != null ? value.label : VoiceChatSettings.FxMode.NORMAL.label;
     }
 
     private void change(java.util.function.Consumer<VoiceChatSettings> edit) {

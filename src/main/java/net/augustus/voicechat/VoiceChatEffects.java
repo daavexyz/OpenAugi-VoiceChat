@@ -8,8 +8,16 @@ final class VoiceChatEffects {
     }
 
     static final class Microphone {
+        private static final double RADIO_HP_ALPHA = 0.94;
+        private static final double RADIO_LP_ALPHA = 0.28;
         private double bass;
         private double automaticGain = 1;
+        private double radioHpPrevIn;
+        private double radioHpPrevOut;
+        private double radioLp;
+        private double robotPhase;
+        private double crushHold;
+        private int crushCounter;
 
         int process(byte[] pcm, VoiceChatSettings settings) {
             if (settings.automaticGain) {
@@ -28,10 +36,46 @@ final class VoiceChatEffects {
             int peak = 0;
             double gain = settings.microphoneGain / 100.0 * automaticGain;
             double boost = settings.bassBoost * 0.25;
+            VoiceChatSettings.FxMode fx = settings.fxMode != null ? settings.fxMode : VoiceChatSettings.FxMode.NORMAL;
+
             for (int i = 0; i + 1 < pcm.length; i += 2) {
-                double sample = readSample(pcm, i) * gain;
-                bass += BASS_ALPHA * (sample - bass);
-                sample += boost * bass;
+                double raw = readSample(pcm, i) * gain;
+                bass += BASS_ALPHA * (raw - bass);
+                double sample = raw + boost * bass;
+
+                switch (fx) {
+                    case EARRAPE:
+                        sample = (sample + bass * 2.2) * 6.5;
+                        sample = Math.max(-32000.0, Math.min(32000.0, sample));
+                        break;
+                    case BASS_BOOST:
+                        sample += bass * 2.5;
+                        break;
+                    case RADIO:
+                        double hp = RADIO_HP_ALPHA * (radioHpPrevOut + sample - radioHpPrevIn);
+                        radioHpPrevIn = sample;
+                        radioHpPrevOut = hp;
+                        radioLp += RADIO_LP_ALPHA * (hp - radioLp);
+                        sample = Math.tanh(radioLp / 9000.0) * 16000.0;
+                        break;
+                    case ROBOT:
+                        robotPhase += 2.0 * Math.PI * 45.0 / VoiceChatDevices.RATE;
+                        if (robotPhase > 2.0 * Math.PI) {
+                            robotPhase -= 2.0 * Math.PI;
+                        }
+                        sample *= Math.sin(robotPhase) * 1.35;
+                        break;
+                    case BITCRUSH:
+                        if ((crushCounter++ & 3) == 0) {
+                            crushHold = Math.round(sample / 1024.0) * 1024.0;
+                        }
+                        sample = crushHold;
+                        break;
+                    case NORMAL:
+                    default:
+                        break;
+                }
+
                 if (settings.overdrive) {
                     sample = Math.max(-OVERDRIVE_CEILING, Math.min(OVERDRIVE_CEILING, sample * 3.0));
                 }

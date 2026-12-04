@@ -27,7 +27,23 @@ public final class VoiceChatSettings {
         }
     }
 
+    enum FxMode {
+        NORMAL("Normal"),
+        EARRAPE("Earrape"),
+        BASS_BOOST("Bass Boost"),
+        RADIO("Radio"),
+        ROBOT("Robot"),
+        BITCRUSH("Bitcrush");
+
+        final String label;
+
+        FxMode(String label) {
+            this.label = label;
+        }
+    }
+
     Backend backend = Backend.LABY;
+    FxMode fxMode = FxMode.NORMAL;
     String microphone = "";
     String speaker = "";
     int microphoneGain = 100;
@@ -48,6 +64,7 @@ public final class VoiceChatSettings {
     VoiceChatSettings copy() {
         VoiceChatSettings settings = new VoiceChatSettings();
         settings.backend = backend;
+        settings.fxMode = fxMode;
         settings.microphone = microphone;
         settings.speaker = speaker;
         settings.microphoneGain = microphoneGain;
@@ -91,15 +108,20 @@ public final class VoiceChatSettings {
         } catch (IllegalArgumentException ex) {
             LOGGER.warn("Unknown voice chat backend. Using LabyMod.");
         }
+        try {
+            settings.fxMode = FxMode.valueOf(properties.getProperty("fxMode", "NORMAL").trim().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException ignored) {
+            settings.fxMode = FxMode.NORMAL;
+        }
         settings.microphone = properties.getProperty("microphone", "");
         settings.speaker = properties.getProperty("speaker", "");
-        settings.microphoneGain = number(properties, "microphoneGain", settings.microphoneGain, 0, 200);
+        settings.microphoneGain = number(properties, "microphoneGain", settings.microphoneGain, 0, 400);
         settings.speakerVolume = number(properties, "speakerVolume", settings.speakerVolume, 0, 200);
         settings.threshold = number(properties, "threshold", settings.threshold, 1, 80);
         settings.labyRange = number(properties, "labyRange", settings.labyRange, 8, 96);
         settings.voiceActivation = Boolean.parseBoolean(properties.getProperty("voiceActivation"));
         settings.muted = Boolean.parseBoolean(properties.getProperty("muted"));
-        settings.bassBoost = number(properties, "bassBoost", settings.bassBoost, 0, 5);
+        settings.bassBoost = number(properties, "bassBoost", settings.bassBoost, 0, 10);
         settings.overdrive = Boolean.parseBoolean(properties.getProperty("overdrive"));
         settings.musicEncoding = Boolean.parseBoolean(properties.getProperty("musicEncoding"));
         settings.automaticGain = Boolean.parseBoolean(properties.getProperty("automaticGain"));
@@ -113,6 +135,7 @@ public final class VoiceChatSettings {
     public void save(File gameDir) throws IOException {
         Properties properties = new Properties();
         properties.setProperty("backend", backend.name());
+        properties.setProperty("fxMode", fxMode.name());
         properties.setProperty("microphone", microphone);
         properties.setProperty("speaker", speaker);
         properties.setProperty("microphoneGain", Integer.toString(microphoneGain));

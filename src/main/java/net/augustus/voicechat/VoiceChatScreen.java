@@ -34,6 +34,7 @@ public final class VoiceChatScreen extends GuiScreen {
     private static final int TALKING_PLAYERS = 16;
     private static final int EFFECTS_TAB = 17;
     private static final int DISPLAY_TAB = 18;
+    private static final int FX_MODE = 19;
     private static final int PANEL_HEIGHT = 218;
     static final int TEXT = 0xFFE9EFF7;
     static final int SECONDARY_TEXT = 0xFFADBCCE;
@@ -55,6 +56,7 @@ public final class VoiceChatScreen extends GuiScreen {
     private Control mute;
     private Control microphoneTest;
     private Control overdrive;
+    private GuiButton fxMode;
     private GuiButton encoder;
     private Control automaticGain;
     private Control limiter;
@@ -110,7 +112,7 @@ public final class VoiceChatScreen extends GuiScreen {
         speakers = VoiceChatDevices.list(false);
         microphone = add(MICROPHONE, left, top + 62, half, "");
         speaker = add(SPEAKER, right, top + 62, half, "");
-        buttonList.add(new VoiceSlider(left, top + 84, half, "Mic gain", "%", 0, 200,
+        buttonList.add(new VoiceSlider(left, top + 84, half, "Mic gain", "%", 0, 400,
                 draft.microphoneGain, value -> {
                     draft.microphoneGain = value;
                     refreshMicrophonePreview();
@@ -130,7 +132,7 @@ public final class VoiceChatScreen extends GuiScreen {
     }
 
     private void initEffects(int left, int right, int half, int innerWidth) {
-        buttonList.add(new VoiceSlider(left, top + 62, innerWidth, "Bass boost", "", 0, 5,
+        buttonList.add(new VoiceSlider(left, top + 62, innerWidth, "Bass boost", "", 0, 10,
                 draft.bassBoost, value -> {
                     draft.bassBoost = value;
                     refreshMicrophonePreview();
@@ -139,6 +141,7 @@ public final class VoiceChatScreen extends GuiScreen {
         encoder = add(ENCODER, right, top + 84, half, "");
         automaticGain = add(AUTO_GAIN, left, top + 106, half, "");
         limiter = add(LIMITER, right, top + 106, half, "");
+        fxMode = add(FX_MODE, left, top + 128, innerWidth, "");
     }
 
     private void initDisplay(int left, int right, int half, int innerWidth) {
@@ -160,6 +163,7 @@ public final class VoiceChatScreen extends GuiScreen {
             encoder.displayString = draft.musicEncoding ? "Opus: Music" : "Opus: Speech";
             setToggle(automaticGain, "Auto gain", draft.automaticGain);
             setToggle(limiter, "Output limiter", draft.outputLimiter);
+            fxMode.displayString = "FX mode: " + draft.fxMode.label + " >";
         } else if (tab == DISPLAY_TAB) {
             setToggle(hud, "Mic status HUD", draft.showStatusIcon);
             setToggle(nametags, "Nametag icons", draft.showNameTagIcons);
@@ -209,6 +213,11 @@ public final class VoiceChatScreen extends GuiScreen {
                 return;
             case OVERDRIVE:
                 draft.overdrive = !draft.overdrive;
+                refreshMicrophonePreview();
+                break;
+            case FX_MODE:
+                VoiceChatSettings.FxMode[] modes = VoiceChatSettings.FxMode.values();
+                draft.fxMode = modes[(draft.fxMode.ordinal() + 1) % modes.length];
                 refreshMicrophonePreview();
                 break;
             case ENCODER:
