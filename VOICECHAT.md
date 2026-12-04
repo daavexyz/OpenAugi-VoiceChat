@@ -1,5 +1,22 @@
 # LabyMod-Voicechat für OpenAugi 1.8.9
 
+## Schnellinstallation für Prism Launcher (ohne Build)
+
+Lädt die fertige `OpenAugustus.jar` vom neuesten GitHub Release, richtet bei Bedarf Java 8 und Java 25 automatisch ein und legt das Profil **OpenAugi 1.8.9 VoiceChat** in Prism Launcher an:
+
+**Linux:**
+```bash
+curl -fsSL https://raw.githubusercontent.com/daavexyz/OpenAugi-VoiceChat/main/install-prism.sh | bash
+```
+*(Zum Aktualisieren einer bestehenden Instanz: `curl -fsSL https://raw.githubusercontent.com/daavexyz/OpenAugi-VoiceChat/main/install-prism.sh | bash -s -- --update`)*
+
+**Windows (PowerShell):**
+```powershell
+irm https://raw.githubusercontent.com/daavexyz/OpenAugi-VoiceChat/main/install-prism.ps1 | iex
+```
+
+---
+
 Der kombinierte Patch `openaugi-1.8.9-labymod-voicechat.patch` basiert auf [OpenAugi 4e22dc2](https://github.com/pexoez/OpenAugi/commit/4e22dc2f725a588da8541549bdd25751ea10d3cf). Er aktiviert LabyMod-Voicechat standardmäßig und unterstützt weiterhin das Simple-Voice-Chat-Backend.
 
 OpenAugi läuft auf Java 8. Ein integrierter Hilfsprozess startet die LabyMod-Voicechat-Bibliothek aus der bereitgestellten JAR mit Java 25. Die Anmeldung nutzt das bereits angemeldete Minecraft-Konto. Die Minecraft-Sitzung bleibt im Spielprozess.
