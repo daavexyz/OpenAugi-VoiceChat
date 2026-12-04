@@ -1,6 +1,8 @@
 package net.augustus.voicechat;
 
+import net.augustus.render.RenderUtil;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.FontRenderer;
 import net.minecraft.client.gui.GuiButton;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.network.NetHandlerPlayClient;
@@ -22,7 +24,7 @@ public final class VoiceChatScreen extends GuiScreen {
     private static final int OUTPUT_TEST = 6;
     private static final int SAVE = 7;
     private static final int CANCEL = 8;
-    private static final int EFFECTS = 9;
+    private static final int AUDIO_TAB = 9;
     private static final int OVERDRIVE = 10;
     private static final int ENCODER = 11;
     private static final int AUTO_GAIN = 12;
@@ -30,8 +32,17 @@ public final class VoiceChatScreen extends GuiScreen {
     private static final int HUD = 14;
     private static final int NAME_TAG_ICONS = 15;
     private static final int TALKING_PLAYERS = 16;
-    private static final int SECONDARY_TEXT = 0xBDCADA;
-    private static final int ACTIVE_TEXT = 0x9DE6B6;
+    private static final int EFFECTS_TAB = 17;
+    private static final int DISPLAY_TAB = 18;
+    private static final int PANEL_HEIGHT = 218;
+    static final int TEXT = 0xFFE9EFF7;
+    static final int SECONDARY_TEXT = 0xFFADBCCE;
+    private static final int ACTIVE_TEXT = 0xFF9DE6B6;
+    private static final int PANEL = 0xF5121B27;
+    private static final int CONTROL = 0xFF202C3A;
+    private static final int HOVER = 0xFF2C3D4E;
+    private static final int BORDER = 0xFF3B4D61;
+    private static final int SELECTED = 0xFF263F3B;
 
     private VoiceChatSettings draft;
     private VoiceChatPreview preview;
@@ -41,19 +52,20 @@ public final class VoiceChatScreen extends GuiScreen {
     private GuiButton microphone;
     private GuiButton speaker;
     private GuiButton activation;
-    private GuiButton mute;
-    private GuiButton microphoneTest;
-    private GuiButton overdrive;
+    private Control mute;
+    private Control microphoneTest;
+    private Control overdrive;
     private GuiButton encoder;
-    private GuiButton automaticGain;
-    private GuiButton limiter;
-    private GuiButton hud;
-    private GuiButton nametags;
-    private GuiButton talkingPlayers;
-    private boolean effectsPage;
+    private Control automaticGain;
+    private Control limiter;
+    private Control hud;
+    private Control nametags;
+    private Control talkingPlayers;
+    private int tab = AUDIO_TAB;
     private boolean rebuild;
     private VoiceSlider threshold;
     private VoiceSlider range;
+    private int panelX;
     private int top;
     private int panelWidth;
     private String saveError;
@@ -67,89 +79,107 @@ public final class VoiceChatScreen extends GuiScreen {
         if (draft == null) {
             draft = mc.getVoiceChatSettings().copy();
         }
-        speakers = VoiceChatDevices.list(false);
-        panelWidth = Math.min(width - 16, 320);
-        top = Math.max(6, height / 2 - 103);
-        int left = width / 2 - panelWidth / 2;
-        int half = (panelWidth - 8) / 2;
-        int right = left + half + 8;
+        panelWidth = Math.min(width - 16, 352);
+        panelX = (width - panelWidth) / 2;
+        top = (height - PANEL_HEIGHT) / 2;
+        int left = panelX + 10;
+        int innerWidth = panelWidth - 20;
+        int half = (innerWidth - 6) / 2;
+        int right = left + half + 6;
 
         buttonList.clear();
-        if (effectsPage) {
-            initEffects(left, right, half);
-        } else {
+        backend = add(BACKEND, left + innerWidth - 118, top + 10, 118, "");
+        int tabWidth = (innerWidth - 12) / 3;
+        add(AUDIO_TAB, left, top + 34, tabWidth, "Audio").selected = tab == AUDIO_TAB;
+        add(EFFECTS_TAB, left + tabWidth + 6, top + 34, tabWidth, "Effects").selected = tab == EFFECTS_TAB;
+        add(DISPLAY_TAB, left + 2 * (tabWidth + 6), top + 34, innerWidth - 2 * (tabWidth + 6), "Display").selected = tab == DISPLAY_TAB;
+        if (tab == AUDIO_TAB) {
             initAudio(left, right, half);
+        } else if (tab == EFFECTS_TAB) {
+            initEffects(left, right, half, innerWidth);
+        } else {
+            initDisplay(left, right, half, innerWidth);
         }
-        microphoneTest = add(INPUT_TEST, left, top + 142, half, "Test microphone");
-        add(OUTPUT_TEST, right, top + 142, half, "Test speaker");
-        int third = (panelWidth - 12) / 3;
-        add(CANCEL, left, top + 185, third, "Cancel");
-        add(EFFECTS, left + third + 6, top + 185, third, effectsPage ? "Devices" : "Audio effects");
-        add(SAVE, left + 2 * (third + 6), top + 185, third, "Save");
+        int rightEdge = left + innerWidth;
+        add(CANCEL, rightEdge - 144, top + 190, 68, "Cancel");
+        add(SAVE, rightEdge - 70, top + 190, 70, "Save").primary = true;
         updateLabels();
     }
 
     private void initAudio(int left, int right, int half) {
-        backend = add(BACKEND, left, top + 27, panelWidth, "");
-        microphone = add(MICROPHONE, left, top + 50, half, "");
-        speaker = add(SPEAKER, right, top + 50, half, "");
-        buttonList.add(new VoiceSlider(left, top + 73, half, "Mic gain", "%", 0, 200,
+        speakers = VoiceChatDevices.list(false);
+        microphone = add(MICROPHONE, left, top + 62, half, "");
+        speaker = add(SPEAKER, right, top + 62, half, "");
+        buttonList.add(new VoiceSlider(left, top + 84, half, "Mic gain", "%", 0, 200,
                 draft.microphoneGain, value -> {
                     draft.microphoneGain = value;
                     refreshMicrophonePreview();
                 }));
-        buttonList.add(new VoiceSlider(right, top + 73, half, "Voice volume", "%", 0, 200,
+        buttonList.add(new VoiceSlider(right, top + 84, half, "Voice volume", "%", 0, 200,
                 draft.speakerVolume, value -> draft.speakerVolume = value));
-        activation = add(ACTIVATION, left, top + 96, half, "");
-        mute = add(MUTE, right, top + 96, half, "");
-        threshold = new VoiceSlider(left, top + 119, half, "Voice threshold", "%", 1, 80,
+        microphoneTest = add(INPUT_TEST, left, top + 106, half, "Test microphone");
+        add(OUTPUT_TEST, right, top + 106, half, "Test speaker");
+        activation = add(ACTIVATION, left, top + 128, half, "");
+        mute = add(MUTE, right, top + 128, half, "");
+        threshold = new VoiceSlider(left, top + 150, half, "Threshold", "%", 1, 80,
                 draft.threshold, value -> draft.threshold = value);
-        range = new VoiceSlider(right, top + 119, half, "LabyMod range", " blocks", 8, 96,
+        range = new VoiceSlider(right, top + 150, half, "LabyMod range", " blocks", 8, 96,
                 draft.labyRange, value -> draft.labyRange = value);
         buttonList.add(threshold);
         buttonList.add(range);
     }
 
-    private void initEffects(int left, int right, int half) {
-        buttonList.add(new VoiceSlider(left, top + 27, panelWidth, "Bass boost", "", 0, 5,
+    private void initEffects(int left, int right, int half, int innerWidth) {
+        buttonList.add(new VoiceSlider(left, top + 62, innerWidth, "Bass boost", "", 0, 5,
                 draft.bassBoost, value -> {
                     draft.bassBoost = value;
                     refreshMicrophonePreview();
                 }));
-        overdrive = add(OVERDRIVE, left, top + 50, half, "");
-        encoder = add(ENCODER, right, top + 50, half, "");
-        automaticGain = add(AUTO_GAIN, left, top + 73, half, "");
-        limiter = add(LIMITER, right, top + 73, half, "");
-        hud = add(HUD, left, top + 96, half, "");
-        nametags = add(NAME_TAG_ICONS, right, top + 96, half, "");
-        talkingPlayers = add(TALKING_PLAYERS, left, top + 119, panelWidth, "");
+        overdrive = add(OVERDRIVE, left, top + 84, half, "");
+        encoder = add(ENCODER, right, top + 84, half, "");
+        automaticGain = add(AUTO_GAIN, left, top + 106, half, "");
+        limiter = add(LIMITER, right, top + 106, half, "");
     }
 
-    private GuiButton add(int id, int x, int y, int width, String label) {
-        GuiButton button = new GuiButton(id, x, y, width, 20, label);
+    private void initDisplay(int left, int right, int half, int innerWidth) {
+        hud = add(HUD, left, top + 62, half, "");
+        nametags = add(NAME_TAG_ICONS, right, top + 62, half, "");
+        talkingPlayers = add(TALKING_PLAYERS, left, top + 84, innerWidth, "");
+    }
+
+    private Control add(int id, int x, int y, int width, String label) {
+        Control button = new Control(id, x, y, width, label);
         buttonList.add(button);
         return button;
     }
 
     private void updateLabels() {
-        if (effectsPage) {
-            overdrive.displayString = draft.overdrive ? "Overdrive on" : "Overdrive off";
-            encoder.displayString = draft.musicEncoding ? "Opus (Music)" : "Opus (Speech)";
-            automaticGain.displayString = draft.automaticGain ? "Auto gain on" : "Auto gain off";
-            limiter.displayString = draft.outputLimiter ? "Output limiter on" : "Output limiter off";
-            hud.displayString = draft.showStatusIcon ? "Mic status on" : "Mic status off";
-            nametags.displayString = draft.showNameTagIcons ? "Nametag icons on" : "Nametag icons off";
-            talkingPlayers.displayString = draft.showTalkingPlayers ? "Speaking players list on" : "Speaking players list off";
+        backend.displayString = draft.backend.label + " >";
+        if (tab == EFFECTS_TAB) {
+            setToggle(overdrive, "Overdrive", draft.overdrive);
+            encoder.displayString = draft.musicEncoding ? "Opus: Music" : "Opus: Speech";
+            setToggle(automaticGain, "Auto gain", draft.automaticGain);
+            setToggle(limiter, "Output limiter", draft.outputLimiter);
+        } else if (tab == DISPLAY_TAB) {
+            setToggle(hud, "Mic status HUD", draft.showStatusIcon);
+            setToggle(nametags, "Nametag icons", draft.showNameTagIcons);
+            setToggle(talkingPlayers, "Speaking players list", draft.showTalkingPlayers);
         } else {
-            backend.displayString = "Voice service (" + draft.backend.label + ")";
-            microphone.displayString = fit("Mic (" + microphoneLabel() + ")", microphone.width);
-            speaker.displayString = fit("Speaker (" + deviceLabel(speakers, draft.speaker) + ")", speaker.width);
+            microphone.displayString = "Mic: " + microphoneLabel() + " >";
+            speaker.displayString = "Output: " + deviceLabel(speakers, draft.speaker) + " >";
             activation.displayString = draft.voiceActivation ? "Voice activation" : "Push to talk";
-            mute.displayString = draft.muted ? "Microphone muted" : "Microphone on";
+            setToggle(mute, "Mute mic", draft.muted);
             threshold.enabled = draft.voiceActivation;
             range.enabled = draft.backend == VoiceChatSettings.Backend.LABY;
+            boolean testingMic = preview != null && preview.isTestingMicrophone();
+            microphoneTest.selected = testingMic;
+            microphoneTest.displayString = testingMic ? "Stop microphone test" : "Test microphone";
         }
-        microphoneTest.displayString = preview != null && preview.isTestingMicrophone() ? "Stop microphone test" : "Test microphone";
+    }
+
+    private static void setToggle(Control button, String label, boolean on) {
+        button.selected = on;
+        button.displayString = label + (on ? ": On" : ": Off");
     }
 
     @Override
@@ -168,10 +198,14 @@ public final class VoiceChatScreen extends GuiScreen {
                     draft.microphone = choice.id;
                 }));
                 return;
-            case EFFECTS:
-                stopPreview();
-                effectsPage = !effectsPage;
-                rebuild = true;
+            case AUDIO_TAB:
+            case EFFECTS_TAB:
+            case DISPLAY_TAB:
+                if (tab != button.id) {
+                    stopPreview();
+                    tab = button.id;
+                    rebuild = true;
+                }
                 return;
             case OVERDRIVE:
                 draft.overdrive = !draft.overdrive;
@@ -251,42 +285,82 @@ public final class VoiceChatScreen extends GuiScreen {
             initGui();
         }
         drawDefaultBackground();
-        drawCenteredString(fontRendererObj, effectsPage ? "Voice Chat Audio Effects" : "OpenAugi Voice Chat",
-                width / 2, top + 1, 0xFFFFFF);
+        drawPanel(panelX, top, panelWidth, PANEL_HEIGHT);
+        int left = panelX + 10;
+        int right = panelX + panelWidth - 10;
+        drawString(fontRendererObj, "Voice Chat", left + 16, top + 10, TEXT);
 
         NetHandlerPlayClient connection = mc.getNetHandler();
-        String status;
-        if (draft.backend != mc.getVoiceChatSettings().backend) {
-            status = "Save to apply the selected voice service";
-        } else {
-            status = connection == null ? "Join a multiplayer server" : connection.getVoiceChat().status();
-        }
-        drawCenteredString(fontRendererObj, status, width / 2, top + 14,
-                status.endsWith(" connected") ? ACTIVE_TEXT : SECONDARY_TEXT);
+        boolean pendingBackend = draft.backend != mc.getVoiceChatSettings().backend;
+        boolean connected = !pendingBackend && connection != null && connection.getVoiceChat().isConnected();
+        String status = pendingBackend ? "Save to switch service"
+                : draft.backend == VoiceChatSettings.Backend.OFF ? "Voice chat off"
+                : connection == null ? "Join a multiplayer server" : connection.getVoiceChat().status();
+        int statusColor = connected ? ACTIVE_TEXT : SECONDARY_TEXT;
+        VoiceChatHud.drawMicrophone(left, top + 10, statusColor, draft.backend == VoiceChatSettings.Backend.OFF, false);
+        int statusWidth = panelWidth - 166;
+        drawString(fontRendererObj, fit(fontRendererObj, status, statusWidth), left + 16, top + 21, statusColor);
+        drawRect(left, top + 56, right, top + 57, BORDER);
+        drawRect(left, top + 184, right, top + 185, BORDER);
 
+        if (tab == DISPLAY_TAB) {
+            drawNametagPreview(left, right);
+        }
         if (saveError != null) {
-            drawCenteredString(fontRendererObj, saveError, width / 2, top + 169, 0xFFAAAA);
+            drawMessage(saveError, 0xFFFFAAAA);
         } else if (preview != null && preview.error() != null) {
-            drawCenteredString(fontRendererObj, preview.error(), width / 2, top + 169, 0xFFAAAA);
+            drawMessage(preview.error(), 0xFFFFAAAA);
         } else if (preview != null && preview.isTestingMicrophone()) {
-            int left = (width - panelWidth) / 2;
-            int y = top + 169;
-            drawCenteredString(fontRendererObj, "Input level", width / 2, y - 3, 0xFFFFFF);
-            int barWidth = panelWidth / 3;
-            drawRect(left, y, left + barWidth, y + 4, 0xFF304158);
-            drawRect(left, y, left + barWidth * preview.peak() / 100, y + 4, 0xFF70CDA7);
-        } else if (!draft.voiceActivation) {
-            String key = GameSettings.getKeyDisplayString(mc.gameSettings.keyBindVoiceChat.getKeyCode());
-            drawCenteredString(fontRendererObj, "Hold " + key + " to speak", width / 2, top + 169, SECONDARY_TEXT);
+            int y = top + 175;
+            drawString(fontRendererObj, "Input level", left, y - 2, SECONDARY_TEXT);
+            int meterX = left + fontRendererObj.getStringWidth("Input level") + 8;
+            drawRect(meterX, y, right, y + 4, BORDER);
+            drawRect(meterX, y, meterX + (right - meterX) * preview.peak() / 100, y + 4, ACTIVE_TEXT);
+        } else if (tab == AUDIO_TAB && !draft.voiceActivation) {
+            int keyCode = mc.gameSettings.keyBindVoiceChat.getKeyCode();
+            String hint = keyCode == 0 ? "Set a push-to-talk key in Controls" : "Hold " + GameSettings.getKeyDisplayString(keyCode) + " to speak";
+            drawMessage(hint, SECONDARY_TEXT);
         }
 
         updateLabels();
         super.drawScreen(mouseX, mouseY, partialTicks);
-        if (!effectsPage && microphone.isMouseOver()) {
+        if (tab == AUDIO_TAB && microphone.isMouseOver()) {
             drawHoveringText(Collections.singletonList(microphoneLabel()), mouseX, mouseY);
-        } else if (!effectsPage && speaker.isMouseOver()) {
+        } else if (tab == AUDIO_TAB && speaker.isMouseOver()) {
             drawHoveringText(Collections.singletonList(deviceLabel(speakers, draft.speaker)), mouseX, mouseY);
+        } else if (fontRendererObj.getStringWidth(status) > statusWidth && mouseX >= left + 16
+                && mouseX < left + 16 + statusWidth && mouseY >= top + 20 && mouseY < top + 30) {
+            drawHoveringText(Collections.singletonList(status), mouseX, mouseY);
         }
+    }
+
+    private void drawMessage(String text, int color) {
+        drawString(fontRendererObj, fit(fontRendererObj, text, panelWidth - 20), panelX + 10, top + 173, color);
+    }
+
+    private void drawNametagPreview(int left, int right) {
+        drawString(fontRendererObj, "Nametag preview", left, top + 115, SECONDARY_TEXT);
+        String text = mc.thePlayer != null ? mc.thePlayer.getName() : "Player";
+        int labelWidth = fontRendererObj.getStringWidth(text);
+        int center = (left + right) / 2;
+        drawPreviewName(text, left + (center - left) / 2, labelWidth, false);
+        drawPreviewName(text, center + (right - center) / 2, labelWidth, true);
+    }
+
+    private void drawPreviewName(String name, int center, int labelWidth, boolean speaking) {
+        int x = center - labelWidth / 2;
+        int y = top + 133;
+        drawRect(x - 1, y - 1, x + labelWidth + 1, y + 8, 0x40000000);
+        drawString(fontRendererObj, name, x, y, TEXT);
+        if (draft.showNameTagIcons) {
+            VoiceChatHud.drawNameTagBadge(x + labelWidth, y + 4, speaking);
+        }
+        drawCenteredString(fontRendererObj, speaking ? "Speaking" : "Ready", center, y + 17, SECONDARY_TEXT);
+    }
+
+    static void drawPanel(int x, int y, int width, int height) {
+        RenderUtil.drawRoundedRect(x, y, x + width, y + height, 6, 9, BORDER);
+        RenderUtil.drawRoundedRect(x + 1, y + 1, x + width - 1, y + height - 1, 5, 9, PANEL);
     }
 
     @Override
@@ -312,9 +386,11 @@ public final class VoiceChatScreen extends GuiScreen {
         }
     }
 
-    private String fit(String label, int width) {
-        return fontRendererObj.getStringWidth(label) <= width - 8 ? label
-                : fontRendererObj.trimStringToWidth(label, width - 18) + "...";
+    private static String fit(FontRenderer font, String label, int width) {
+        if (font.getStringWidth(label) <= width) {
+            return label;
+        }
+        return font.trimStringToWidth(label, Math.max(0, width - font.getStringWidth("..."))) + "...";
     }
 
     private String microphoneLabel() {
@@ -348,7 +424,38 @@ public final class VoiceChatScreen extends GuiScreen {
         return devices.get(0).id;
     }
 
-    private static final class VoiceSlider extends GuiButton {
+    static class Control extends GuiButton {
+        boolean selected;
+        boolean primary;
+
+        Control(int id, int x, int y, int width, String label) {
+            super(id, x, y, width, 18, label);
+        }
+
+        @Override
+        public void drawButton(Minecraft minecraft, int mouseX, int mouseY) {
+            if (!visible) {
+                return;
+            }
+            hovered = mouseX >= xPosition && mouseX < xPosition + width
+                    && mouseY >= yPosition && mouseY < yPosition + height;
+            mouseDragged(minecraft, mouseX, mouseY);
+            int fill = enabled && primary ? (hovered ? 0xFFB7F1C9 : ACTIVE_TEXT)
+                    : enabled && hovered ? HOVER : selected ? SELECTED : CONTROL;
+            RenderUtil.drawRoundedRect(xPosition, yPosition, xPosition + width, yPosition + height, 3, 9, fill);
+            drawLabel(minecraft);
+        }
+
+        void drawLabel(Minecraft minecraft) {
+            FontRenderer font = minecraft.fontRendererObj;
+            String label = fit(font, displayString, width - 10);
+            int color = primary ? PANEL : selected && enabled ? ACTIVE_TEXT : enabled ? TEXT : SECONDARY_TEXT;
+            font.drawString(label, xPosition + (width - font.getStringWidth(label)) / 2,
+                    yPosition + (height - 8) / 2, color);
+        }
+    }
+
+    private static final class VoiceSlider extends Control {
         private final String label;
         private final String suffix;
         private final int min;
@@ -358,14 +465,13 @@ public final class VoiceChatScreen extends GuiScreen {
         private boolean dragging;
 
         VoiceSlider(int x, int y, int width, String label, String suffix, int min, int max, int value, IntConsumer onChange) {
-            super(-1, x, y, width, 20, "");
+            super(-1, x, y, width, "");
             this.label = label;
             this.suffix = suffix;
             this.min = min;
             this.max = max;
             this.value = value;
             this.onChange = onChange;
-            updateLabel();
         }
 
         @Override
@@ -382,12 +488,24 @@ public final class VoiceChatScreen extends GuiScreen {
             if (dragging && enabled) {
                 setFromMouse(x);
             }
-            int left = xPosition + 5;
-            int right = xPosition + width - 5;
-            int trackY = yPosition + height - 4;
+        }
+
+        @Override
+        void drawLabel(Minecraft minecraft) {
+            FontRenderer font = minecraft.fontRendererObj;
+            int left = xPosition + 6;
+            int right = xPosition + width - 6;
+            String amount = value + suffix;
+            int amountX = right - font.getStringWidth(amount);
+            font.drawString(fit(font, label, amountX - left - 4), left, yPosition + 3, enabled ? TEXT : SECONDARY_TEXT);
+            font.drawString(amount, amountX, yPosition + 3, enabled ? ACTIVE_TEXT : SECONDARY_TEXT);
             int marker = left + (right - left) * (value - min) / (max - min);
-            drawRect(left, trackY, right, trackY + 1, 0xFF394759);
-            drawRect(marker - 2, trackY - 1, marker + 2, trackY + 2, enabled ? 0xFFE0EEFF : 0xFF718093);
+            int trackY = yPosition + height - 4;
+            drawRect(left, trackY, right, trackY + 1, BORDER);
+            if (enabled) {
+                drawRect(left, trackY, marker, trackY + 1, ACTIVE_TEXT);
+                drawRect(marker - 1, trackY - 1, marker + 1, trackY + 2, ACTIVE_TEXT);
+            }
         }
 
         @Override
@@ -396,14 +514,9 @@ public final class VoiceChatScreen extends GuiScreen {
         }
 
         private void setFromMouse(int x) {
-            float ratio = (x - xPosition - 5) / (float) (width - 10);
+            float ratio = (x - xPosition - 6) / (float) (width - 12);
             value = min + Math.round((max - min) * Math.max(0, Math.min(1, ratio)));
             onChange.accept(value);
-            updateLabel();
-        }
-
-        private void updateLabel() {
-            displayString = label + " " + value + suffix;
         }
     }
 }

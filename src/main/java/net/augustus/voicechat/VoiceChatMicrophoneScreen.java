@@ -81,19 +81,17 @@ final class VoiceChatMicrophoneScreen extends GuiScreen {
         int start = page * rows;
         for (int i = start; i < Math.min(devices.size(), start + rows); i++) {
             VoiceChatDevices.Device device = devices.get(i);
-            String label = (device.id.equals(selected) ? "> " : "") + device.label;
-            if (fontRendererObj.getStringWidth(label) > panelWidth - 8) {
-                label = fontRendererObj.trimStringToWidth(label, panelWidth - 18) + "...";
-            }
-            buttonList.add(new GuiButton(i, left, top + 26 + (i - start) * 22, panelWidth, 20, label));
+            VoiceChatScreen.Control source = new VoiceChatScreen.Control(i, left, top + 26 + (i - start) * 22, panelWidth, device.label);
+            source.selected = device.id.equals(selected);
+            buttonList.add(source);
         }
         int bottom = top + 33 + rows * 22;
-        GuiButton previous = new GuiButton(PREVIOUS, left, bottom, 32, 20, "<");
-        GuiButton next = new GuiButton(NEXT, left + panelWidth - 32, bottom, 32, 20, ">");
+        GuiButton previous = new VoiceChatScreen.Control(PREVIOUS, left, bottom, 32, "<");
+        GuiButton next = new VoiceChatScreen.Control(NEXT, left + panelWidth - 32, bottom, 32, ">");
         previous.enabled = page > 0;
         next.enabled = start + rows < devices.size();
         buttonList.add(previous);
-        buttonList.add(new GuiButton(BACK, (width - 100) / 2, bottom, 100, 20, "Back"));
+        buttonList.add(new VoiceChatScreen.Control(BACK, (width - 100) / 2, bottom, 100, "Back"));
         buttonList.add(next);
     }
 
@@ -126,7 +124,9 @@ final class VoiceChatMicrophoneScreen extends GuiScreen {
             updateButtons();
         }
         drawDefaultBackground();
-        drawCenteredString(fontRendererObj, "Select a microphone", width / 2, top + 5, 0xFFFFFF);
+        int panelWidth = Math.min(320, width - 18) + 10;
+        VoiceChatScreen.drawPanel((width - panelWidth) / 2, top, panelWidth, rows * 22 + 56);
+        drawCenteredString(fontRendererObj, "Select a microphone", width / 2, top + 9, VoiceChatScreen.TEXT);
         super.drawScreen(mouseX, mouseY, partialTicks);
     }
 

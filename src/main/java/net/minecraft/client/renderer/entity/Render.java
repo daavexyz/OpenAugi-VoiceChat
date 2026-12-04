@@ -9,6 +9,7 @@ import net.optifine.entity.model.IEntityRenderer;
 import net.augustus.render.RenderUtil;
 import net.augustus.font.FormattedUnicodeFontRenderer;
 import net.augustus.utils.render.BlurShadowManager;
+import net.augustus.voicechat.VoiceChatHud;
 import net.augustus.utils.interfaces.MC;
 import net.minecraft.block.Block;
 import net.minecraft.client.Minecraft;
@@ -182,6 +183,7 @@ public abstract class Render implements IEntityRenderer {
          GlStateManager.depthMask(true);
          if (n == 2) {
             fontRenderer.drawString(str, (float)(-fontRenderer.getStringWidth(str)) / 2.0F, (float)b, -1, false);
+            this.renderVoiceNameTag(entity, fontRenderer.getStringWidth(str) / 2.0F, b + (fontRenderer.FONT_HEIGHT - 1) / 2.0F, shaderRenderPass, flag);
             if (flag) {
                this.renderNameTagInfo(entity);
             }
@@ -361,6 +363,7 @@ public abstract class Render implements IEntityRenderer {
          f3 = -f2;
          f4 = (float)b;
          renderer.drawString(str, f3, f4, (byte)-1, false);
+         this.renderVoiceNameTag(entity, f2, b + fontHeight / 2.0F, shaderRenderPass, flag);
          if (flag) {
             this.renderNameTagInfo(entity);
          }
@@ -462,6 +465,10 @@ public abstract class Render implements IEntityRenderer {
    }
 
    public void renderLivingLabel(Entity entity, String str, double d, double d2, double d3, int n) {
+      this.renderLivingLabel(entity, str, d, d2, d3, n, false);
+   }
+
+   private void renderLivingLabel(Entity entity, String str, double d, double d2, double d3, int n, boolean playerName) {
       if (entity.getDistanceSqToEntity(this.renderManager.livingPlayer) <= (double)(n * n)) {
          FontRenderer fontRenderer = this.getFontRendererFromRenderManager();
          float f = 1.6F;
@@ -484,7 +491,8 @@ public abstract class Render implements IEntityRenderer {
             b = -10;
          }
 
-         int n2 = fontRenderer.getStringWidth(str) / 2;
+         int nameWidth = fontRenderer.getStringWidth(str);
+         int n2 = nameWidth / 2;
          if (Config.isShaderPackLoaded()) {
             Shaders.disableTexture2D();
          }
@@ -501,10 +509,13 @@ public abstract class Render implements IEntityRenderer {
          }
 
          GlStateManager.enableTexture2D();
-         fontRenderer.drawString(str, -fontRenderer.getStringWidth(str) / 2, b, 553648127);
+         fontRenderer.drawString(str, -n2, b, 553648127);
          GlStateManager.enableDepth();
+         if (playerName) {
+            VoiceChatHud.drawNameTag(entity, nameWidth - n2, b + (fontRenderer.FONT_HEIGHT - 1) / 2.0F);
+         }
          GlStateManager.depthMask(true);
-         fontRenderer.drawString(str, -fontRenderer.getStringWidth(str) / 2, b, -1);
+         fontRenderer.drawString(str, -n2, b, -1);
          GlStateManager.enableLighting();
          GlStateManager.disableBlend();
          GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
@@ -601,7 +612,7 @@ public abstract class Render implements IEntityRenderer {
                this.renderCustomNameTag(entity, str, d, d2, d3, (int)ClientManagers.moduleManager.nameTags.maximumRenderDistance.getValue(), flag);
          }
       } else {
-         this.renderLivingLabel(entity, str, d, d2, d3, 64);
+         this.renderLivingLabel(entity, str, d, d2, d3, 64, flag);
       }
 
       if (flag2) {
@@ -743,6 +754,7 @@ public abstract class Render implements IEntityRenderer {
          GlStateManager.enableDepth();
          GlStateManager.depthMask(true);
          fontRenderer.drawString(str, (float)(-fontRenderer.getStringWidth(str)) / 2.0F, (float)b, -1, false);
+         this.renderVoiceNameTag(entity, fontRenderer.getStringWidth(str) / 2.0F, b + (fontRenderer.FONT_HEIGHT - 1) / 2.0F, shaderRenderPass, flag);
          if (flag) {
             this.renderNameTagInfo(entity);
          }
@@ -870,6 +882,7 @@ public abstract class Render implements IEntityRenderer {
          GlStateManager.depthMask(true);
          if (n == 2) {
             renderer.drawString(str, -f2, (float)b, (byte)-1, false);
+            this.renderVoiceNameTag(entity, f2, b + fontHeight / 2.0F, shaderRenderPass, flag);
             if (flag) {
                this.renderNameTagInfo(entity);
             }
@@ -961,6 +974,7 @@ public abstract class Render implements IEntityRenderer {
          GlStateManager.enableDepth();
          GlStateManager.depthMask(true);
          fontRenderer.drawString(str, -f2, (float)b, -1, false);
+         this.renderVoiceNameTag(entity, f2, b + (fontRenderer.FONT_HEIGHT - 1) / 2.0F, shaderRenderPass, flag);
          if (flag) {
             this.renderNameTagInfo(entity);
          }
@@ -970,6 +984,23 @@ public abstract class Render implements IEntityRenderer {
          GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
          GlStateManager.popMatrix();
       }
+   }
+
+   private void renderVoiceNameTag(Entity entity, float textRight, float centerY, ShaderRenderPass pass, boolean playerName) {
+      if (!playerName || (pass != ShaderRenderPass.NONE && pass != ShaderRenderPass.POST_BLUR)) {
+         return;
+      }
+
+      boolean throughWalls = ClientManagers.moduleManager.nameTags.throughWalls.getValue();
+      GlStateManager.depthMask(false);
+      if (throughWalls) {
+         GlStateManager.disableDepth();
+      }
+      VoiceChatHud.drawNameTag(entity, textRight, centerY);
+      if (throughWalls) {
+         GlStateManager.enableDepth();
+      }
+      GlStateManager.depthMask(true);
    }
 
    public RenderManager getRenderManager() {

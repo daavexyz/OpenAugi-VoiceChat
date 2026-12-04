@@ -874,7 +874,6 @@ public abstract class RendererLivingEntity extends Render {
                }
             }
 
-            float f2 = 0.02666667F;
             GlStateManager.alphaFunc(516, 0.1F);
             if (entity.isSneaking() && !Augustus.getInstance().getModuleManager().nameTags.isToggled()) {
                FontRenderer fontRenderer = this.getFontRendererFromRenderManager();
@@ -890,7 +889,8 @@ public abstract class RendererLivingEntity extends Render {
                GlStateManager.enableBlend();
                GlStateManager.disableTexture2D();
                GlStateManager.tryBlendFuncSeparate(770, 771, 1, 0);
-               int n = fontRenderer.getStringWidth(displayNameString) / 2;
+               int nameWidth = fontRenderer.getStringWidth(displayNameString);
+               int n = nameWidth / 2;
                Tessellator instance = Tessellator.getInstance();
                WorldRenderer worldRenderer = instance.getWorldRenderer();
                worldRenderer.begin(7, DefaultVertexFormats.POSITION_COLOR);
@@ -900,6 +900,7 @@ public abstract class RendererLivingEntity extends Render {
                worldRenderer.pos((double)(n + 1), -1.0, 0.0).color(0.0F, 0.0F, 0.0F, 0.25F).endVertex();
                instance.draw();
                GlStateManager.enableTexture2D();
+               VoiceChatHud.drawNameTag(entity, nameWidth - n, (fontRenderer.FONT_HEIGHT - 1) / 2.0F);
                GlStateManager.depthMask(true);
                fontRenderer.drawString(displayNameString, -n, 0, 553648127);
                GlStateManager.enableLighting();
@@ -908,10 +909,6 @@ public abstract class RendererLivingEntity extends Render {
                GlStateManager.popMatrix();
             } else {
                this.renderOffsetLivingLabel(entity, d, d2 - (entity.isChild() ? (double)(entity.height / 2.0F) : 0.0), d3, displayNameString, distanceSqToEntity, false);
-            }
-
-            if (entity instanceof EntityPlayer) {
-               VoiceChatHud.drawNameTag((EntityPlayer)entity, this.renderManager, d, d2, d3);
             }
 
             if (Config.isShaderPackLoaded() && EntityRenderer.shaderNameTagFix) {

@@ -75,13 +75,13 @@ Update an existing instance:
 ## In-Game Usage
 
 - **Open Voice Chat Menu:** Press **L**, go to **Options → Voice Chat**, or click **Voice Chat** in the top-right of the ClickGUI.
-- **ClickGUI Integration:** All toggles and sliders (backend, volume, audio effects, HUD indicators) are also available under **MISC → Voice Chat**. Microphone/speaker selection and device tests are in the **Voice Chat** window.
+- **ClickGUI Integration:** All toggles and sliders (backend, volume, audio effects, HUD indicators) are also available under **MISC → Voice Chat**. The **Audio** tab has device selection, input and output tests, and push-to-talk settings.
 - **Default Controls (rebindable under *Controls → Multiplayer*):**
   - **L** – Open Voice Chat menu
   - **V** – Hold for Push-to-Talk
   - **M** – Mute / unmute microphone
-- **Audio Effects:** Bass boost, overdrive, Opus mode (voice / music), automatic microphone gain control (AGC), and output limiter. On Linux, the microphone list also includes active PulseAudio and PipeWire sources (including virtual monitor sources).
-- **HUD & Nameplate Icons:** Microphone status and active speakers are shown in the top-left HUD. Players from whom your client received voice packets in the last 5 minutes get a microphone icon next to their nameplate (green while speaking, light when voice chat is detected). Status, speaker list, and nameplate icons can each be toggled off.
+- **Effects:** Bass boost, overdrive, Opus mode (voice / music), automatic microphone gain control (AGC), and output limiter. The microphone picker on Linux also lists active PulseAudio and PipeWire sources, including virtual monitor sources.
+- **Display:** Toggle the microphone status, speaker list, and nameplate icons. The microphone icon appears directly to the right of a voice chat participant’s name. It lights up green with an animated indicator while they speak, and the Display tab previews both states.
 - **Simple Voice Chat:** Switch the backend to **Simple Voice Chat** in the menu or pass `-Dopenaugi.voiceBackend=SVC` as a JVM argument on first launch. The server must also run the matching plugin (for Spigot/Bukkit 1.8.8: [Simple Voice Chat Bukkit 2.6.18](https://modrinth.com/plugin/simple-voice-chat/version/bukkit-2.6.18)). **Off** disables voice chat completely.
 
 ---
