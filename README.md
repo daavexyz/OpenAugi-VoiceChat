@@ -25,11 +25,30 @@ OpenAugi läuft auf **Java 8**, während ein integrierter Hilfsprozess die LabyM
 
 ---
 
-## Schnellinstallation für Prism Launcher (ohne Build)
+## Schnellinstallation (ohne Build)
 
-Lädt die fertige `OpenAugustus.jar` vom neuesten [GitHub Release](https://github.com/daavexyz/OpenAugi-VoiceChat/releases/latest), richtet bei Bedarf Temurin JDK 8 & JDK 25 mit SHA-256-Prüfung automatisch ein und legt das Profil **OpenAugi 1.8.9 VoiceChat** in Prism Launcher an.
+Lädt die fertigen Dateien vom neuesten [GitHub Release](https://github.com/daavexyz/OpenAugi-VoiceChat/releases/latest) und richtet bei Bedarf Temurin JDK 8 (und für Prism auch JDK 25) mit SHA-256-Prüfung automatisch ein.
 
-### Linux (inkl. Flatpak)
+### Offizieller Minecraft Launcher (`.minecraft`)
+
+Installiert die Version unter `versions/OpenAugi-1.8.9-VoiceChat/` und legt das Profil **OpenAugi 1.8.9 VoiceChat** in `launcher_profiles.json` an:
+
+**Linux (`~/.minecraft`):**
+```bash
+curl -fsSL https://raw.githubusercontent.com/daavexyz/OpenAugi-VoiceChat/main/install-minecraft.sh | bash
+```
+
+**Windows (`%APPDATA%\.minecraft`, PowerShell):**
+```powershell
+irm https://raw.githubusercontent.com/daavexyz/OpenAugi-VoiceChat/main/install-minecraft.ps1 | iex
+```
+*(Für LabyMod VoiceChat im offiziellen Launcher muss Java 25 im `PATH` oder über `OPENAUGI_JAVA25` verfügbar sein.)*
+
+### Prism Launcher
+
+Legt die Instanz **OpenAugi 1.8.9 VoiceChat** inkl. `OPENAUGI_JAVA25`-Konfiguration an:
+
+**Linux (inkl. Flatpak):**
 ```bash
 curl -fsSL https://raw.githubusercontent.com/daavexyz/OpenAugi-VoiceChat/main/install-prism.sh | bash
 ```
@@ -42,7 +61,7 @@ Optional mit lokaler JAR oder eigenem Prism-Pfad:
 bash install-prism.sh --jar ./OpenAugustus.jar --prism-root ~/.local/share/PrismLauncher
 ```
 
-### Windows (PowerShell)
+**Windows (PowerShell):**
 ```powershell
 irm https://raw.githubusercontent.com/daavexyz/OpenAugi-VoiceChat/main/install-prism.ps1 | iex
 ```
