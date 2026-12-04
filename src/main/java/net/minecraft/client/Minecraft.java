@@ -717,6 +717,9 @@ if (tag2.hasKey("Owner")) {
    public void saveVoiceChatSettings(VoiceChatSettings settings) throws IOException {
       settings.save(this.mcDataDir);
       this.voiceChatSettings = settings;
+      if (net.augustus.ClientManagers.moduleManager != null && net.augustus.ClientManagers.moduleManager.voiceChat != null) {
+         net.augustus.ClientManagers.moduleManager.voiceChat.syncFrom(settings);
+      }
       NetHandlerPlayClient connection = this.getNetHandler();
       if (connection != null) {
          connection.getVoiceChat().settingsChanged(this);

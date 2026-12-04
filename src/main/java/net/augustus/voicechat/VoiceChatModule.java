@@ -43,6 +43,7 @@ public final class VoiceChatModule extends Module {
     public final ColorSetting activeColor;
     public final ColorSetting readyColor;
     public final ColorSetting mutedColor;
+    private boolean syncing;
 
     public VoiceChatModule() {
         super("VoiceChat", "Voice Chat", new Color(129, 232, 166), Categorys.MISC);
@@ -146,7 +147,37 @@ public final class VoiceChatModule extends Module {
         return value != null ? value.label : VoiceChatSettings.FxMode.NORMAL.label;
     }
 
+    public void syncFrom(VoiceChatSettings s) {
+        if (s == null || syncing) {
+            return;
+        }
+        syncing = true;
+        try {
+            backend.setSelectedValue(backendName(s.backend));
+            fxMode.setSelectedValue(fxModeName(s.fxMode));
+            microphoneGain.setValue(s.microphoneGain);
+            speakerVolume.setValue(s.speakerVolume);
+            threshold.setValue(s.threshold);
+            range.setValue(s.labyRange);
+            bassBoost.setValue(s.bassBoost);
+            voiceActivation.setValue(s.voiceActivation);
+            muted.setValue(s.muted);
+            overdrive.setValue(s.overdrive);
+            musicEncoding.setValue(s.musicEncoding);
+            automaticGain.setValue(s.automaticGain);
+            outputLimiter.setValue(s.outputLimiter);
+            statusIcon.setValue(s.showStatusIcon);
+            nameTagIcons.setValue(s.showNameTagIcons);
+            talkingPlayers.setValue(s.showTalkingPlayers);
+        } finally {
+            syncing = false;
+        }
+    }
+
     private void change(java.util.function.Consumer<VoiceChatSettings> edit) {
+        if (syncing) {
+            return;
+        }
         Minecraft minecraft = Minecraft.getMinecraft();
         VoiceChatSettings changed = minecraft.getVoiceChatSettings().copy();
         edit.accept(changed);
