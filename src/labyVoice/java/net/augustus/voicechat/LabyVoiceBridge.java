@@ -1,5 +1,6 @@
 package net.augustus.voicechat;
 
+import com.google.gson.JsonObject;
 import net.labymod.voice.client.VoiceClient;
 import net.labymod.voice.client.auth.AuthenticationResponse;
 import net.labymod.voice.client.listener.VoiceClientListenerAdapter;
@@ -61,6 +62,20 @@ public final class LabyVoiceBridge {
             @Override
             public void onDisconnected(DisconnectType type, String reason) {
                 sendStatus(LabyVoicePipe.DISCONNECTED);
+            }
+
+            @Override
+            public void onPlayerDiscovered(UUID player, JsonObject meta) {
+                if (player != null) {
+                    sendPlayerEvent(LabyVoicePipe.PLAYER_DISCOVERED, player);
+                }
+            }
+
+            @Override
+            public void onPlayerDisappeared(UUID player) {
+                if (player != null) {
+                    sendPlayerEvent(LabyVoicePipe.PLAYER_DISAPPEARED, player);
+                }
             }
 
             @Override
@@ -134,6 +149,18 @@ public final class LabyVoiceBridge {
         synchronized (output) {
             try {
                 output.writeByte(status);
+                output.flush();
+            } catch (IOException ignored) {
+                // Closing the Minecraft process closes the pipe.
+            }
+        }
+    }
+
+    private void sendPlayerEvent(int event, UUID player) {
+        synchronized (output) {
+            try {
+                output.writeByte(event);
+                LabyVoicePipe.writePlayer(output, player);
                 output.flush();
             } catch (IOException ignored) {
                 // Closing the Minecraft process closes the pipe.

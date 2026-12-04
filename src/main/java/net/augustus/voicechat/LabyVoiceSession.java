@@ -143,6 +143,12 @@ final class LabyVoiceSession implements AutoCloseable {
                     audio.enqueue(new VoiceChatAudio.Sound(sender, sender, VoiceChatProtocol.ENTITY_SOUND,
                             null, opus, sequence, voiceDistance));
                     break;
+                case LabyVoicePipe.PLAYER_DISCOVERED:
+                    audio.markDiscovered(LabyVoicePipe.readPlayer(input));
+                    break;
+                case LabyVoicePipe.PLAYER_DISAPPEARED:
+                    audio.markDisappeared(LabyVoicePipe.readPlayer(input));
+                    break;
                 case LabyVoicePipe.DISCONNECTED:
                     return;
                 default:

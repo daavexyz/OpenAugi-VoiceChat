@@ -16,6 +16,8 @@ final class LabyVoicePipe {
     static final int CONNECTED = 7;
     static final int RECEIVE_AUDIO = 8;
     static final int DISCONNECTED = 9;
+    static final int PLAYER_DISCOVERED = 10;
+    static final int PLAYER_DISAPPEARED = 11;
     static final int MAX_OPUS_SIZE = 1275;
     static final int MAX_FRAME_SIZE = Long.BYTES + MAX_OPUS_SIZE;
     static final int MAX_PLAYERS = 1024;

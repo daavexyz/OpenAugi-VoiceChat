@@ -16,6 +16,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.ArrayBlockingQueue;
@@ -122,6 +123,7 @@ final class VoiceChatAudio {
     private final Object microphoneSignal = new Object();
     private final Map<UUID, Long> lastSpoken = new ConcurrentHashMap<>();
     private final Map<UUID, Long> voicePresence = new ConcurrentHashMap<>();
+    private final Set<UUID> discoveredPlayers = ConcurrentHashMap.newKeySet();
     private volatile VoiceChatDevices.MicrophoneInput microphone;
     private volatile SourceDataLine speakers;
     private volatile boolean talking;
@@ -173,7 +175,22 @@ final class VoiceChatAudio {
         return time != null && System.nanoTime() - time < SPEAKING_HOLD_NANOS;
     }
 
+    void markDiscovered(UUID player) {
+        if (player != null) {
+            discoveredPlayers.add(player);
+        }
+    }
+
+    void markDisappeared(UUID player) {
+        if (player != null) {
+            discoveredPlayers.remove(player);
+        }
+    }
+
     boolean hasVoicePresence(UUID player) {
+        if (discoveredPlayers.contains(player)) {
+            return true;
+        }
         Long time = voicePresence.get(player);
         return time != null && System.nanoTime() - time < VOICE_PRESENCE_HOLD_NANOS;
     }
