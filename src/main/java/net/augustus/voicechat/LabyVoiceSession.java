@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -36,6 +37,8 @@ final class LabyVoiceSession implements AutoCloseable {
     private final Session account;
     private final AtomicBoolean closed = new AtomicBoolean();
     private final ArrayBlockingQueue<byte[]> outgoingAudio = new ArrayBlockingQueue<>(8);
+    final ConcurrentLinkedQueue<String> serverMessages = new ConcurrentLinkedQueue<>();
+    volatile String lastServerMessage;
     final VoiceChatAudio audio = new VoiceChatAudio(closed::get, this::sendMicrophone, LabyVoicePipe.MAX_OPUS_SIZE);
     private volatile Set<UUID> visible = Collections.emptySet();
     private volatile Process bridge;
@@ -148,6 +151,11 @@ final class LabyVoiceSession implements AutoCloseable {
                     break;
                 case LabyVoicePipe.PLAYER_DISAPPEARED:
                     audio.markDisappeared(LabyVoicePipe.readPlayer(input));
+                    break;
+                case LabyVoicePipe.SERVER_MESSAGE:
+                    String msg = input.readUTF();
+                    lastServerMessage = msg;
+                    serverMessages.offer(msg);
                     break;
                 case LabyVoicePipe.DISCONNECTED:
                     return;

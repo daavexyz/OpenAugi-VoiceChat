@@ -139,10 +139,16 @@ public final class LegacyVoiceChat {
             return;
         }
         if (labySession != null) {
+            String serverMsg;
+            while ((serverMsg = labySession.serverMessages.poll()) != null) {
+                minecraft.thePlayer.addChatMessage(new ChatComponentText("\u00a7c[LabyMod Voice] \u00a7f" + serverMsg));
+            }
             if (labySession.isClosed()) {
                 if (!labyFailureReported) {
-                    minecraft.thePlayer.addChatMessage(new ChatComponentText(announced
-                            ? "[LabyMod Voice] Disconnected" : "[LabyMod Voice] Could not connect. See the game log"));
+                    String reason = labySession.lastServerMessage;
+                    minecraft.thePlayer.addChatMessage(new ChatComponentText(reason != null && !reason.isEmpty()
+                            ? "\u00a7c[LabyMod Voice] " + reason
+                            : announced ? "[LabyMod Voice] Disconnected" : "[LabyMod Voice] Could not connect. See the game log"));
                     labyFailureReported = true;
                 }
                 return;
@@ -218,7 +224,11 @@ public final class LegacyVoiceChat {
             return "Join a multiplayer server";
         }
         if (labySession != null) {
-            return labySession.isClosed() ? "LabyMod disconnected" : labySession.connected ? "LabyMod connected" : "Connecting to LabyMod";
+            if (labySession.isClosed()) {
+                return labySession.lastServerMessage != null && !labySession.lastServerMessage.isEmpty()
+                        ? labySession.lastServerMessage : "LabyMod disconnected";
+            }
+            return labySession.connected ? "LabyMod connected" : "Connecting to LabyMod";
         }
         if (session != null) {
             return session.closed ? "Simple Voice Chat disconnected" : session.connected

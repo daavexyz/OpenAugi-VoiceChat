@@ -14,6 +14,7 @@ import java.io.DataOutputStream;
 import java.io.EOFException;
 import java.io.IOException;
 import java.net.InetSocketAddress;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.TimeUnit;
@@ -61,7 +62,36 @@ public final class LabyVoiceBridge {
 
             @Override
             public void onDisconnected(DisconnectType type, String reason) {
+                String msg = (type != null ? type.name() : "DISCONNECTED")
+                        + (reason != null && !reason.isEmpty() ? ": " + reason : "");
+                sendServerMessage(msg);
                 sendStatus(LabyVoicePipe.DISCONNECTED);
+            }
+
+            @Override
+            public void onWarn(String reason) {
+                if (reason != null && !reason.isEmpty()) {
+                    sendServerMessage("Warning: " + reason);
+                }
+            }
+
+            @Override
+            public void onChannelAlert(String title, List<String> lines) {
+                StringBuilder sb = new StringBuilder();
+                if (title != null && !title.isEmpty()) {
+                    sb.append(title);
+                }
+                if (lines != null) {
+                    for (String line : lines) {
+                        if (line != null && !line.isEmpty()) {
+                            if (sb.length() > 0) sb.append(" - ");
+                            sb.append(line);
+                        }
+                    }
+                }
+                if (sb.length() > 0) {
+                    sendServerMessage(sb.toString());
+                }
             }
 
             @Override
@@ -161,6 +191,18 @@ public final class LabyVoiceBridge {
             try {
                 output.writeByte(event);
                 LabyVoicePipe.writePlayer(output, player);
+                output.flush();
+            } catch (IOException ignored) {
+                // Closing the Minecraft process closes the pipe.
+            }
+        }
+    }
+
+    private void sendServerMessage(String message) {
+        synchronized (output) {
+            try {
+                output.writeByte(LabyVoicePipe.SERVER_MESSAGE);
+                output.writeUTF(message);
                 output.flush();
             } catch (IOException ignored) {
                 // Closing the Minecraft process closes the pipe.
