@@ -53,6 +53,8 @@ public final class VoiceChatHud {
         if (settings.showStatusIcon) {
             if (settings.backend == VoiceChatSettings.Backend.OFF) {
                 rows.add(new Row("Voice chat off", DISCONNECTED, true, false, false));
+            } else if (voiceChat.isServerMuted()) {
+                rows.add(new Row(voiceChat.serverMuteMessage(), muted, true, false, false));
             } else if (settings.muted) {
                 rows.add(new Row("Mic muted", muted, true, false, false));
             } else if (voiceChat.isTransmitting()) {

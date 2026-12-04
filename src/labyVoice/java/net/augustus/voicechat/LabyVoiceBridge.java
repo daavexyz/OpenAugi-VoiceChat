@@ -1,5 +1,7 @@
 package net.augustus.voicechat;
 
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import net.labymod.voice.client.VoiceClient;
 import net.labymod.voice.client.auth.AuthenticationResponse;
@@ -52,11 +54,15 @@ public final class LabyVoiceBridge {
         }
         String host = input.readUTF();
         int port = input.readUnsignedShort();
+        UUID selfUuid = LabyVoicePipe.readPlayer(input);
         client.setListener(new VoiceClientListenerAdapter() {
             @Override
             public void onAuthenticated(boolean staff) {
                 client.sendSubscribeChannels();
                 client.sendSwitchServer(host, port);
+                if (selfUuid != null) {
+                    client.requestMetaUpdate(selfUuid);
+                }
                 sendStatus(LabyVoicePipe.CONNECTED);
             }
 
@@ -98,6 +104,14 @@ public final class LabyVoiceBridge {
             public void onPlayerDiscovered(UUID player, JsonObject meta) {
                 if (player != null) {
                     sendPlayerEvent(LabyVoicePipe.PLAYER_DISCOVERED, player);
+                    checkMuteMeta(selfUuid, player, meta);
+                }
+            }
+
+            @Override
+            public void onUpdateMeta(UUID player, JsonObject meta) {
+                if (player != null) {
+                    checkMuteMeta(selfUuid, player, meta);
                 }
             }
 
@@ -208,5 +222,60 @@ public final class LabyVoiceBridge {
                 // Closing the Minecraft process closes the pipe.
             }
         }
+    }
+
+    private void checkMuteMeta(UUID selfUuid, UUID player, JsonObject meta) {
+        if (selfUuid == null || !selfUuid.equals(player) || meta == null) {
+            return;
+        }
+        if (!meta.has("mutes") || !meta.get("mutes").isJsonArray()) {
+            sendStatus(LabyVoicePipe.SELF_UNMUTED);
+            return;
+        }
+        long now = System.currentTimeMillis();
+        JsonArray mutes = meta.getAsJsonArray("mutes");
+        for (JsonElement element : mutes) {
+            if (!element.isJsonObject()) {
+                continue;
+            }
+            JsonObject mute = element.getAsJsonObject();
+            if (!mute.has("time_end")) {
+                continue;
+            }
+            long timeEnd = mute.get("time_end").getAsLong();
+            if (timeEnd > now || timeEnd == Long.MAX_VALUE) {
+                String reason = mute.has("reason") && !mute.get("reason").isJsonNull()
+                        ? mute.get("reason").getAsString() : "Muted";
+                String duration = formatRemaining(timeEnd, now);
+                String text = "MUTED " + reason + (duration.isEmpty() ? "" : " (" + duration + ")");
+                synchronized (output) {
+                    try {
+                        output.writeByte(LabyVoicePipe.SELF_MUTED);
+                        output.writeUTF(text);
+                        output.flush();
+                    } catch (IOException ignored) {
+                    }
+                }
+                return;
+            }
+        }
+        sendStatus(LabyVoicePipe.SELF_UNMUTED);
+    }
+
+    private static String formatRemaining(long timeEnd, long now) {
+        if (timeEnd == Long.MAX_VALUE) {
+            return "permanent";
+        }
+        long totalSeconds = Math.max(0L, (timeEnd - now) / 1000L);
+        long days = totalSeconds / 86400L;
+        long hours = (totalSeconds % 86400L) / 3600L;
+        long minutes = (totalSeconds % 3600L) / 60L;
+        if (days > 0) {
+            return days + "d" + hours + "h";
+        }
+        if (hours > 0) {
+            return hours + "h" + minutes + "m";
+        }
+        return Math.max(1L, minutes) + "m";
     }
 }

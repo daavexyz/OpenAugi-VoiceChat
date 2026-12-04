@@ -141,7 +141,10 @@ public final class LegacyVoiceChat {
         if (labySession != null) {
             String serverMsg;
             while ((serverMsg = labySession.serverMessages.poll()) != null) {
-                minecraft.thePlayer.addChatMessage(new ChatComponentText("\u00a7c[LabyMod Voice] \u00a7f" + serverMsg));
+                String formatted = serverMsg.startsWith("MUTED ")
+                        ? "\u00a7d[LabyVC] \u00a74\u00a7lMUTED \u00a7c" + serverMsg.substring(6)
+                        : "\u00a7d[LabyVC] \u00a7f" + serverMsg;
+                minecraft.thePlayer.addChatMessage(new ChatComponentText(formatted));
             }
             if (labySession.isClosed()) {
                 if (!labyFailureReported) {
@@ -216,6 +219,14 @@ public final class LegacyVoiceChat {
                 || (session != null && !session.closed && session.audio.hasVoicePresence(player));
     }
 
+    boolean isServerMuted() {
+        return labySession != null && !labySession.isClosed() && labySession.serverMuteMessage != null;
+    }
+
+    String serverMuteMessage() {
+        return labySession != null ? labySession.serverMuteMessage : null;
+    }
+
     public String status() {
         if (settings == null || settings.backend == VoiceChatSettings.Backend.OFF) {
             return "Voice chat off";
@@ -227,6 +238,9 @@ public final class LegacyVoiceChat {
             if (labySession.isClosed()) {
                 return labySession.lastServerMessage != null && !labySession.lastServerMessage.isEmpty()
                         ? labySession.lastServerMessage : "LabyMod disconnected";
+            }
+            if (labySession.serverMuteMessage != null) {
+                return labySession.serverMuteMessage;
             }
             return labySession.connected ? "LabyMod connected" : "Connecting to LabyMod";
         }

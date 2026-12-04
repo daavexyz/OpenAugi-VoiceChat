@@ -39,6 +39,7 @@ final class LabyVoiceSession implements AutoCloseable {
     private final ArrayBlockingQueue<byte[]> outgoingAudio = new ArrayBlockingQueue<>(8);
     final ConcurrentLinkedQueue<String> serverMessages = new ConcurrentLinkedQueue<>();
     volatile String lastServerMessage;
+    volatile String serverMuteMessage;
     final VoiceChatAudio audio = new VoiceChatAudio(closed::get, this::sendMicrophone, LabyVoicePipe.MAX_OPUS_SIZE);
     private volatile Set<UUID> visible = Collections.emptySet();
     private volatile Process bridge;
@@ -89,6 +90,7 @@ final class LabyVoiceSession implements AutoCloseable {
                 output.writeByte(LabyVoicePipe.CONNECT);
                 output.writeUTF(server.getHostString());
                 output.writeShort(server.getPort());
+                LabyVoicePipe.writePlayer(output, account.getProfile().getId());
                 output.flush();
                 VoiceChatSession.startWorker("LabyMod voice output", () -> writeAudioAndPlayers(output));
                 readBridge(input, output);
@@ -156,6 +158,16 @@ final class LabyVoiceSession implements AutoCloseable {
                     String msg = input.readUTF();
                     lastServerMessage = msg;
                     serverMessages.offer(msg);
+                    break;
+                case LabyVoicePipe.SELF_MUTED:
+                    String muteMsg = input.readUTF();
+                    if (!muteMsg.equals(serverMuteMessage)) {
+                        serverMuteMessage = muteMsg;
+                        serverMessages.offer(muteMsg);
+                    }
+                    break;
+                case LabyVoicePipe.SELF_UNMUTED:
+                    serverMuteMessage = null;
                     break;
                 case LabyVoicePipe.DISCONNECTED:
                     return;
