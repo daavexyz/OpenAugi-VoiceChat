@@ -65,6 +65,8 @@ public final class VoiceChatScreen extends GuiScreen {
     private Control talkingPlayers;
     private int tab = AUDIO_TAB;
     private boolean rebuild;
+    private boolean cancelled;
+    private VoiceChatSettings initialSettings;
     private VoiceSlider threshold;
     private VoiceSlider range;
     private int panelX;
@@ -116,17 +118,27 @@ public final class VoiceChatScreen extends GuiScreen {
                 draft.microphoneGain, value -> {
                     draft.microphoneGain = value;
                     refreshMicrophonePreview();
+                    autosave();
                 }));
         buttonList.add(new VoiceSlider(right, top + 84, half, "Voice volume", "%", 0, 200,
-                draft.speakerVolume, value -> draft.speakerVolume = value));
+                draft.speakerVolume, value -> {
+                    draft.speakerVolume = value;
+                    autosave();
+                }));
         microphoneTest = add(INPUT_TEST, left, top + 106, half, "Test microphone");
         add(OUTPUT_TEST, right, top + 106, half, "Test speaker");
         activation = add(ACTIVATION, left, top + 128, half, "");
         mute = add(MUTE, right, top + 128, half, "");
         threshold = new VoiceSlider(left, top + 150, half, "Threshold", "%", 1, 80,
-                draft.threshold, value -> draft.threshold = value);
+                draft.threshold, value -> {
+                    draft.threshold = value;
+                    autosave();
+                });
         range = new VoiceSlider(right, top + 150, half, "LabyMod range", " blocks", 8, 96,
-                draft.labyRange, value -> draft.labyRange = value);
+                draft.labyRange, value -> {
+                    draft.labyRange = value;
+                    autosave();
+                });
         buttonList.add(threshold);
         buttonList.add(range);
     }
@@ -136,6 +148,7 @@ public final class VoiceChatScreen extends GuiScreen {
                 draft.bassBoost, value -> {
                     draft.bassBoost = value;
                     refreshMicrophonePreview();
+                    autosave();
                 }));
         overdrive = add(OVERDRIVE, left, top + 84, half, "");
         encoder = add(ENCODER, right, top + 84, half, "");
@@ -200,6 +213,7 @@ public final class VoiceChatScreen extends GuiScreen {
                 mc.displayGuiScreen(new VoiceChatMicrophoneScreen(this, draft.microphone, choice -> {
                     chosenMicrophone = choice;
                     draft.microphone = choice.id;
+                    autosave();
                 }));
                 return;
             case AUDIO_TAB:
@@ -262,18 +276,26 @@ public final class VoiceChatScreen extends GuiScreen {
                 preview = new VoiceChatPreview(false, draft);
                 break;
             case SAVE:
-                try {
-                    mc.saveVoiceChatSettings(draft.copy());
+                autosave();
+                if (saveError == null) {
                     mc.displayGuiScreen(parentScreen);
-                } catch (IOException ex) {
-                    saveError = "Could not save voice chat settings.";
                 }
                 break;
             case CANCEL:
+                cancelled = true;
+                if (initialSettings != null) {
+                    try {
+                        mc.saveVoiceChatSettings(initialSettings.copy());
+                    } catch (IOException ignored) {
+                    }
+                }
                 mc.displayGuiScreen(parentScreen);
                 break;
             default:
                 break;
+        }
+        if (button.id != CANCEL && button.id != SAVE && button.id != INPUT_TEST && button.id != OUTPUT_TEST) {
+            autosave();
         }
         updateLabels();
     }
@@ -380,6 +402,24 @@ public final class VoiceChatScreen extends GuiScreen {
     @Override
     public void onGuiClosed() {
         stopPreview();
+        if (!cancelled) {
+            autosave();
+        }
+    }
+
+    private void autosave() {
+        if (draft == null) {
+            return;
+        }
+        if (initialSettings == null) {
+            initialSettings = mc.getVoiceChatSettings().copy();
+        }
+        try {
+            mc.saveVoiceChatSettings(draft.copy());
+            saveError = null;
+        } catch (IOException ex) {
+            saveError = "Could not save voice chat settings.";
+        }
     }
 
     private void refreshMicrophonePreview() {
