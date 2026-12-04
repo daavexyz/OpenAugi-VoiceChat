@@ -129,6 +129,9 @@ public class Augustus {
       this.settingNameManager.initialize();
       this.clientTabManager.initTabs();
       this.configManager.loadAll();
+      if (this.moduleManager != null && this.moduleManager.voiceChat != null) {
+         this.moduleManager.voiceChat.finishConfigLoad(net.minecraft.client.Minecraft.getMinecraft().getVoiceChatSettings());
+      }
       this.migrateRenderLoadFromConfigOnce();
       MinotarAvatarCache.preloadAccountAvatars();
 

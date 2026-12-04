@@ -44,6 +44,7 @@ public final class VoiceChatModule extends Module {
     public final ColorSetting readyColor;
     public final ColorSetting mutedColor;
     private boolean syncing;
+    private boolean configLoaded;
 
     public VoiceChatModule() {
         super("VoiceChat", "Voice Chat", new Color(129, 232, 166), Categorys.MISC);
@@ -147,6 +148,11 @@ public final class VoiceChatModule extends Module {
         return value != null ? value.label : VoiceChatSettings.FxMode.NORMAL.label;
     }
 
+    public void finishConfigLoad(VoiceChatSettings settings) {
+        syncFrom(settings);
+        configLoaded = true;
+    }
+
     public void syncFrom(VoiceChatSettings s) {
         if (s == null || syncing) {
             return;
@@ -175,7 +181,7 @@ public final class VoiceChatModule extends Module {
     }
 
     private void change(java.util.function.Consumer<VoiceChatSettings> edit) {
-        if (syncing) {
+        if (!configLoaded || syncing) {
             return;
         }
         Minecraft minecraft = Minecraft.getMinecraft();
