@@ -27,22 +27,27 @@ OpenAugi runs on **Java 8**, while an integrated helper process launches the Lab
 
 ## Quick Install (No Build Required)
 
-Downloads the pre-built client from the latest [GitHub Release](https://github.com/daavexyz/OpenAugi-VoiceChat/releases/latest), automatically sets up Temurin JDK 8 (and JDK 25 for Prism) with SHA-256 verification if missing, and creates the **OpenAugi 1.8.9 VoiceChat** profile.
+Downloads the pre-built client from the latest [GitHub Release](https://github.com/daavexyz/OpenAugi-VoiceChat/releases/latest), sets up Temurin JDK 8 with SHA-256 verification if missing, and creates the **OpenAugi 1.8.9 VoiceChat** profile. The official Windows installer and both Prism installers also set up JDK 25 for LabyMod VoiceChat.
 
 ### Official Minecraft Launcher (`.minecraft`)
 
-Installs the version into `versions/OpenAugi-1.8.9-VoiceChat/` and adds the **OpenAugi 1.8.9 VoiceChat** profile to `launcher_profiles.json`:
+Installs the version into `versions/OpenAugi-1.8.9-VoiceChat/` and adds the **OpenAugi 1.8.9 VoiceChat** profile to the official launcher.
 
 **Linux (`~/.minecraft`):**
 ```bash
 curl -fsSL https://raw.githubusercontent.com/daavexyz/OpenAugi-VoiceChat/main/install-minecraft.sh | bash
 ```
+For LabyMod VoiceChat on Linux, put Java 25 in `PATH` or set `OPENAUGI_JAVA25` to its executable before starting the launcher.
 
-**Windows (`%APPDATA%\.minecraft`, PowerShell):**
+**64-bit Windows (`%APPDATA%\.minecraft`, Windows PowerShell 5.1 or PowerShell 7):**
+
+Open the Minecraft Launcher once to initialize its configuration, then close it completely before running the installer.
+
 ```powershell
-irm https://raw.githubusercontent.com/daavexyz/OpenAugi-VoiceChat/main/install-minecraft.ps1 | iex
+& ([scriptblock]::Create((Invoke-RestMethod -Uri 'https://raw.githubusercontent.com/daavexyz/OpenAugi-VoiceChat/main/install-minecraft.ps1' -UseBasicParsing -ErrorAction Stop)))
 ```
-*(For LabyMod VoiceChat in the official launcher, Java 25 must be in `PATH` or set via the `OPENAUGI_JAVA25` environment variable.)*
+
+The installer updates the existing launcher profile file, including the Microsoft Store variant, and saves `OPENAUGI_JAVA25` for your Windows user. Reopen the launcher and choose **OpenAugi 1.8.9 VoiceChat** under **Installations**.
 
 ### Prism Launcher
 
