@@ -57,8 +57,9 @@ function Install-Temurin([int]$Major, [string]$TargetDir) {
     Write-Info "Lade Temurin JDK $Major nach $TargetDir ..."
     $apiUrl = "https://api.adoptium.net/v3/assets/latest/$Major/hotspot?architecture=x64&image_type=jdk&os=windows&vendor=eclipse"
     $pkg = (Invoke-RestMethod -Uri $apiUrl)[0].binary.package
-    $tmpZip = Join-Path $env:TEMP "openaugi-jdk$Major.zip"
-    $tmpExtract = Join-Path $env:TEMP "openaugi-jdk$Major-extract"
+    $tempDir = [System.IO.Path]::GetTempPath()
+    $tmpZip = [System.IO.Path]::Combine($tempDir, "openaugi-jdk$Major.zip")
+    $tmpExtract = [System.IO.Path]::Combine($tempDir, "openaugi-jdk$Major-extract")
     Invoke-WebRequest -Uri $pkg.link -OutFile $tmpZip -UseBasicParsing
     $hash = (Get-FileHash -Path $tmpZip -Algorithm SHA256).Hash.ToLower()
     if ($hash -ne $pkg.checksum.ToLower()) {
@@ -82,15 +83,20 @@ if (-not (Test-Path $PrismRoot)) {
 }
 Write-Info "PrismLauncher-Verzeichnis: $PrismRoot"
 
+$tempDir = [System.IO.Path]::GetTempPath()
 $tmpJar = $null
 try {
     if (-not $JarPath) {
-        $localJar = if ($PSScriptRoot) { Join-Path $PSScriptRoot "OpenAugustus.jar" } else { $null }
-        if ($localJar -and (Test-Path $localJar)) {
+        $localJar = $null
+        if (-not [string]::IsNullOrWhiteSpace($PSScriptRoot)) {
+            $candidateJar = [System.IO.Path]::Combine($PSScriptRoot, "OpenAugustus.jar")
+            if (Test-Path -LiteralPath $candidateJar) { $localJar = $candidateJar }
+        }
+        if ($localJar) {
             $JarPath = $localJar
             Write-Info "Verwende lokale Datei: $JarPath"
         } else {
-            $tmpJar = Join-Path $env:TEMP "OpenAugustus-$PID.jar"
+            $tmpJar = [System.IO.Path]::Combine($tempDir, "OpenAugustus-$PID.jar")
             Write-Info "Lade OpenAugustus.jar vom GitHub Release ..."
             Invoke-WebRequest -Uri $ReleaseUrl -OutFile $tmpJar -UseBasicParsing
             $JarPath = $tmpJar

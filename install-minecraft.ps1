@@ -50,8 +50,9 @@ function Install-Temurin8([string]$TargetDir) {
     Write-Info "Lade Temurin JDK 8 nach $TargetDir ..."
     $apiUrl = "https://api.adoptium.net/v3/assets/latest/8/hotspot?architecture=x64&image_type=jdk&os=windows&vendor=eclipse"
     $pkg = (Invoke-RestMethod -Uri $apiUrl)[0].binary.package
-    $tmpZip = Join-Path $env:TEMP "openaugi-jdk8.zip"
-    $tmpExtract = Join-Path $env:TEMP "openaugi-jdk8-extract"
+    $tempDir = [System.IO.Path]::GetTempPath()
+    $tmpZip = [System.IO.Path]::Combine($tempDir, "openaugi-jdk8.zip")
+    $tmpExtract = [System.IO.Path]::Combine($tempDir, "openaugi-jdk8-extract")
     Invoke-WebRequest -Uri $pkg.link -OutFile $tmpZip -UseBasicParsing
     $hash = (Get-FileHash -Path $tmpZip -Algorithm SHA256).Hash.ToLower()
     if ($hash -ne $pkg.checksum.ToLower()) {
@@ -72,28 +73,37 @@ if (-not $McDir) {
 New-Item -ItemType Directory -Path (Join-Path $McDir "versions") -Force | Out-Null
 Write-Info "Minecraft-Verzeichnis: $McDir"
 
+$tempDir = [System.IO.Path]::GetTempPath()
 $tmpJar = $null
 $tmpJson = $null
 try {
     if (-not $JarPath) {
-        $localJar = if ($PSScriptRoot) { Join-Path $PSScriptRoot "OpenAugustus.jar" } else { $null }
-        if ($localJar -and (Test-Path $localJar)) {
+        $localJar = $null
+        if (-not [string]::IsNullOrWhiteSpace($PSScriptRoot)) {
+            $candidateJar = [System.IO.Path]::Combine($PSScriptRoot, "OpenAugustus.jar")
+            if (Test-Path -LiteralPath $candidateJar) { $localJar = $candidateJar }
+        }
+        if ($localJar) {
             $JarPath = $localJar
             Write-Info "Verwende lokale JAR: $JarPath"
         } else {
-            $tmpJar = Join-Path $env:TEMP "OpenAugustus-$PID.jar"
+            $tmpJar = [System.IO.Path]::Combine($tempDir, "OpenAugustus-$PID.jar")
             Write-Info "Lade OpenAugustus.jar vom GitHub Release ..."
             Invoke-WebRequest -Uri $JarUrl -OutFile $tmpJar -UseBasicParsing
             $JarPath = $tmpJar
         }
     }
     if (-not $JsonPath) {
-        $localJson = if ($PSScriptRoot) { Join-Path $PSScriptRoot "OpenAugustus.json" } else { $null }
-        if ($localJson -and (Test-Path $localJson)) {
+        $localJson = $null
+        if (-not [string]::IsNullOrWhiteSpace($PSScriptRoot)) {
+            $candidateJson = [System.IO.Path]::Combine($PSScriptRoot, "OpenAugustus.json")
+            if (Test-Path -LiteralPath $candidateJson) { $localJson = $candidateJson }
+        }
+        if ($localJson) {
             $JsonPath = $localJson
             Write-Info "Verwende lokale JSON: $JsonPath"
         } else {
-            $tmpJson = Join-Path $env:TEMP "OpenAugustus-$PID.json"
+            $tmpJson = [System.IO.Path]::Combine($tempDir, "OpenAugustus-$PID.json")
             Write-Info "Lade OpenAugustus.json vom GitHub Release ..."
             Invoke-WebRequest -Uri $JsonUrl -OutFile $tmpJson -UseBasicParsing
             $JsonPath = $tmpJson
