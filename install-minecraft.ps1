@@ -76,8 +76,8 @@ $tmpJar = $null
 $tmpJson = $null
 try {
     if (-not $JarPath) {
-        $localJar = Join-Path $PSScriptRoot "OpenAugustus.jar"
-        if (Test-Path $localJar) {
+        $localJar = if ($PSScriptRoot) { Join-Path $PSScriptRoot "OpenAugustus.jar" } else { $null }
+        if ($localJar -and (Test-Path $localJar)) {
             $JarPath = $localJar
             Write-Info "Verwende lokale JAR: $JarPath"
         } else {
@@ -88,8 +88,8 @@ try {
         }
     }
     if (-not $JsonPath) {
-        $localJson = Join-Path $PSScriptRoot "OpenAugustus.json"
-        if (Test-Path $localJson) {
+        $localJson = if ($PSScriptRoot) { Join-Path $PSScriptRoot "OpenAugustus.json" } else { $null }
+        if ($localJson -and (Test-Path $localJson)) {
             $JsonPath = $localJson
             Write-Info "Verwende lokale JSON: $JsonPath"
         } else {

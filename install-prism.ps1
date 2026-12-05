@@ -85,8 +85,8 @@ Write-Info "PrismLauncher-Verzeichnis: $PrismRoot"
 $tmpJar = $null
 try {
     if (-not $JarPath) {
-        $localJar = Join-Path $PSScriptRoot "OpenAugustus.jar"
-        if (Test-Path $localJar) {
+        $localJar = if ($PSScriptRoot) { Join-Path $PSScriptRoot "OpenAugustus.jar" } else { $null }
+        if ($localJar -and (Test-Path $localJar)) {
             $JarPath = $localJar
             Write-Info "Verwende lokale Datei: $JarPath"
         } else {
