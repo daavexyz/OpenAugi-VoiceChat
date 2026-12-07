@@ -4,6 +4,7 @@ import net.augustus.commands.Command;
 import net.augustus.irc.IrcClient;
 import net.augustus.utils.ChatUtil;
 import net.minecraft.client.gui.GuiScreen;
+import net.minecraft.util.Session;
 
 import java.io.IOException;
 import java.nio.file.Path;
@@ -16,9 +17,16 @@ public final class IrcCommand extends Command {
         super("irc");
     }
 
+    public void tick() {
+        Session session = mc.getSession();
+        if (session != null) {
+            client.tick(session.getUsername(), mc.mcDataDir.toPath());
+        }
+    }
+
     @Override
     public void helpMessage() {
-        sendChat(getCommand() + " <message> | --device | --disconnect");
+        sendChat(getCommand() + " <message> | --device | --rank <code|list> [role] | --ranks | --disconnect");
     }
 
     @Override
@@ -42,6 +50,22 @@ public final class IrcCommand extends Command {
                     Thread.currentThread().interrupt();
                 }
             });
+        } else if ("--ranks".equalsIgnoreCase(message)) {
+            if (mc.getSession() != null) {
+                client.listRanks(mc.getSession().getUsername(), mc.mcDataDir.toPath());
+            }
+        } else if (message.equalsIgnoreCase("--rank") || message.toLowerCase().startsWith("--rank ")) {
+            if (mc.getSession() == null) {
+                return;
+            }
+            String[] tokens = message.split("\\s+");
+            if (tokens.length == 2 && "list".equalsIgnoreCase(tokens[1])) {
+                client.listRanks(mc.getSession().getUsername(), mc.mcDataDir.toPath());
+            } else if (tokens.length == 3) {
+                client.setRank(mc.getSession().getUsername(), tokens[1], tokens[2], mc.mcDataDir.toPath());
+            } else {
+                ChatUtil.sendPrefixedChat("IRC", "Usage: .irc --rank <device-code> <owner|admin|mod|vip|none> | .irc --ranks");
+            }
         } else if (mc.getSession() != null) {
             client.send(mc.getSession().getUsername(), message, mc.mcDataDir.toPath());
         }

@@ -22,6 +22,7 @@ import io.netty.handler.ssl.SslHandler;
 import io.netty.handler.ssl.SslProvider;
 import io.netty.handler.timeout.ReadTimeoutHandler;
 import net.minecraft.network.NetworkManager;
+import net.minecraft.util.EnumChatFormatting;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
@@ -46,14 +47,45 @@ public final class IrcClient {
     private static final Logger LOGGER = LogManager.getLogger("OpenAugi IRC");
     private static final String DEFAULT_URL = "wss://irc.davexoxo.icu/webirc";
     private static final String ROOM = "#openaugi";
+    private static final String RANK_SERVICE = "RankServ";
+    private static final Pattern DEVICE_CODE = Pattern.compile("[a-f0-9]{64}");
     private static final int MAX_FRAME = 8192;
     private static final int MAX_MESSAGE_BYTES = 380;
+    private static final long INITIAL_RETRY_NANOS = TimeUnit.SECONDS.toNanos(5);
+    private static final long MAX_RETRY_NANOS = TimeUnit.SECONDS.toNanos(60);
     private final Consumer<String> chat;
     private Channel channel;
     private Session session;
+    private boolean autoConnect = true;
+    private long retryAt = System.nanoTime();
+    private long retryDelay = INITIAL_RETRY_NANOS;
 
     public IrcClient(Consumer<String> chat) {
         this.chat = chat;
+    }
+
+    public void tick(String username, Path gameDirectory) {
+        if (!autoConnect) {
+            return;
+        }
+        long now = System.nanoTime();
+        if (channel != null) {
+            if (!session.username.equals(username)) {
+                closeConnection();
+                resetRetry(now);
+            } else if (channel.isOpen()) {
+                return;
+            } else {
+                if (session.joined) {
+                    resetRetry(now);
+                }
+                closeConnection();
+                scheduleRetry(now);
+            }
+        }
+        if (now - retryAt >= 0) {
+            connect(username, gameDirectory, false, now);
+        }
     }
 
     public void send(String username, String message, Path gameDirectory) {
@@ -66,23 +98,77 @@ public final class IrcClient {
             chat.accept("IRC messages can be up to " + MAX_MESSAGE_BYTES + " UTF-8 bytes.");
             return;
         }
-        if (channel == null || !channel.isOpen()) {
-            connect(username, gameDirectory);
+        dispatch(username, gameDirectory, ROOM, text, true);
+    }
+
+    public void setRank(String username, String code, String role, Path gameDirectory) {
+        String normalizedCode = code == null ? "" : code.trim().toLowerCase(Locale.ROOT);
+        String command = rankCommand(normalizedCode, role);
+        if (command == null) {
+            chat.accept("Usage: .irc --rank <64-hex-device-code> <owner|admin|mod|vip|none> | .irc --ranks");
+            return;
+        }
+        if (!IrcDevice.exists(gameDirectory)) {
+            chat.accept("Run .irc --device first so your device key can be verified.");
+            return;
+        }
+        dispatch(username, gameDirectory, RANK_SERVICE, command, false);
+    }
+
+    public void listRanks(String username, Path gameDirectory) {
+        if (!IrcDevice.exists(gameDirectory)) {
+            chat.accept("Run .irc --device first so your device key can be verified.");
+            return;
+        }
+        dispatch(username, gameDirectory, RANK_SERVICE, "LIST", false);
+    }
+
+    private static String rankCommand(String code, String role) {
+        if (!DEVICE_CODE.matcher(code).matches() || role == null) {
+            return null;
+        }
+        switch (role.trim().toLowerCase(Locale.ROOT)) {
+            case "owner":
+            case "admin":
+            case "mod":
+            case "vip":
+                return "SET " + code + " " + role.trim().toLowerCase(Locale.ROOT);
+            case "none":
+            case "remove":
+            case "clear":
+            case "off":
+                return "REMOVE " + code;
+            default:
+                return null;
+        }
+    }
+
+    private void dispatch(String username, Path gameDirectory, String target, String text, boolean echo) {
+        autoConnect = true;
+        if (channel == null || !channel.isOpen() || !session.username.equals(username)) {
+            closeConnection();
+            long now = System.nanoTime();
+            resetRetry(now);
+            connect(username, gameDirectory, true, now);
+        } else if (!session.joined && !session.reportFailure) {
+            session.reportFailure = true;
+            chat.accept("Connecting to " + ROOM + "...");
         }
         if (channel != null && channel.isOpen() && !text.isEmpty()) {
             Channel current = channel;
             Session active = session;
-            current.eventLoop().execute(() -> active.submit(current, text));
+            current.eventLoop().execute(() -> active.submit(current, target, text, echo));
         }
     }
 
-    private void connect(String username, Path gameDirectory) {
+    private void connect(String username, Path gameDirectory, boolean manual, long now) {
         try {
             URI address = endpoint();
             int port = address.getPort() == -1 ? 443 : address.getPort();
             CompletableFuture<IrcDevice> device = IrcDevice.exists(gameDirectory)
                     ? CompletableFuture.supplyAsync(() -> loadDevice(gameDirectory, realm(address))) : null;
             Session next = new Session(username, chat, device);
+            next.reportFailure = manual;
             WebSocketClientProtocolConfig websocket = WebSocketClientProtocolConfig.newBuilder()
                     .webSocketUri(address)
                     .subprotocol("text.ircv3.net")
@@ -109,7 +195,9 @@ public final class IrcClient {
                     .connect(address.getHost(), port);
             channel = connected.channel();
             session = next;
-            chat.accept("Connecting to " + ROOM + "...");
+            if (manual) {
+                chat.accept("Connecting to " + ROOM + "...");
+            }
             connected.addListener(result -> {
                 if (!result.isSuccess()) {
                     LOGGER.debug("Could not connect to IRC", result.cause());
@@ -118,8 +206,21 @@ public final class IrcClient {
             });
         } catch (RuntimeException ex) {
             LOGGER.debug("Could not start IRC", ex);
-            chat.accept("Could not connect to IRC. Check the IRC address and game log.");
+            scheduleRetry(now);
+            if (manual) {
+                chat.accept("Could not connect to IRC. Check the IRC address and game log.");
+            }
         }
+    }
+
+    private void resetRetry(long now) {
+        retryAt = now;
+        retryDelay = INITIAL_RETRY_NANOS;
+    }
+
+    private void scheduleRetry(long now) {
+        retryAt = now + retryDelay;
+        retryDelay = Math.min(retryDelay * 2, MAX_RETRY_NANOS);
     }
 
     public static String deviceCode(Path gameDirectory) throws IOException, InterruptedException {
@@ -151,6 +252,11 @@ public final class IrcClient {
     }
 
     public void disconnect() {
+        autoConnect = false;
+        closeConnection();
+    }
+
+    private void closeConnection() {
         Channel current = channel;
         channel = null;
         session = null;
@@ -172,8 +278,9 @@ public final class IrcClient {
 
     static final class Session extends SimpleChannelInboundHandler<TextWebSocketFrame> {
         private static final Pattern RANK_ACCOUNT = Pattern.compile("oa([a-f0-9]{12})([oamv])[a-f0-9]{16}");
-        private final Queue<String> pending = new ArrayDeque<>();
+        private final Queue<PendingMessage> pending = new ArrayDeque<>();
         private final Consumer<String> chat;
+        private final String username;
         private final String baseNick;
         private final CompletableFuture<IrcDevice> device;
         private String nick;
@@ -184,11 +291,25 @@ public final class IrcClient {
         private boolean authenticating;
         private boolean authenticationChallengeSeen;
         private boolean capabilitiesFinished;
-        private boolean joined;
+        private volatile boolean joined;
+        private volatile boolean reportFailure;
         private boolean ended;
         private int nickRetries;
 
+        private static final class PendingMessage {
+            final String target;
+            final String text;
+            final boolean echo;
+
+            PendingMessage(String target, String text, boolean echo) {
+                this.target = target;
+                this.text = text;
+                this.echo = echo;
+            }
+        }
+
         Session(String username, Consumer<String> chat, CompletableFuture<IrcDevice> device) {
+            this.username = username;
             String clean = username.replaceAll("[^A-Za-z0-9_]", "");
             if (clean.isEmpty() || Character.isDigit(clean.charAt(0))) {
                 clean = "Player" + clean;
@@ -214,13 +335,13 @@ public final class IrcClient {
             super.userEventTriggered(context, event);
         }
 
-        void submit(Channel channel, String message) {
+        void submit(Channel channel, String target, String text, boolean echo) {
             if (ended) {
                 chat.accept("IRC disconnected before the message was sent.");
             } else if (joined) {
-                sendMessage(channel, message);
+                sendMessage(channel, target, text, echo);
             } else if (pending.size() < 8) {
-                pending.add(message);
+                pending.add(new PendingMessage(target, text, echo));
             } else {
                 chat.accept("IRC is still connecting. Try again once it joins.");
             }
@@ -333,15 +454,26 @@ public final class IrcClient {
                     if (!joined && sender.equalsIgnoreCase(nick) && ROOM.equalsIgnoreCase(parts.length > 1 ? parts[1] : trailing)) {
                         joined = true;
                         chat.accept("Joined " + ROOM + " as " + nick + ".");
-                        String message;
+                        PendingMessage message;
                         while ((message = pending.poll()) != null) {
-                            sendMessage(channel, message);
+                            sendMessage(channel, message.target, message.text, message.echo);
                         }
                     }
                     break;
                 case "PRIVMSG":
                     if (joined && parts.length > 1 && ROOM.equalsIgnoreCase(parts[1]) && !sender.isEmpty()) {
                         chat.accept(rank(account) + plainText(sender) + ": " + plainText(trailing));
+                    }
+                    break;
+                case "NOTICE":
+                    if (parts.length > 1 && nick.equalsIgnoreCase(parts[1]) && RANK_SERVICE.equals(account)
+                            && RANK_SERVICE.equalsIgnoreCase(sender)) {
+                        chat.accept(plainText(trailing));
+                    }
+                    break;
+                case "401":
+                    if (parts.length > 2 && RANK_SERVICE.equalsIgnoreCase(parts[2])) {
+                        chat.accept("IRC rank service is currently unavailable.");
                     }
                     break;
                 case "KICK":
@@ -417,17 +549,17 @@ public final class IrcClient {
                 return "";
             }
             switch (match.group(2)) {
-                case "o": return "[Owner] ";
-                case "a": return "[Admin] ";
-                case "m": return "[Mod] ";
-                case "v": return "[VIP] ";
+                case "o": return EnumChatFormatting.GOLD + "[Owner] " + EnumChatFormatting.GRAY;
+                case "a": return EnumChatFormatting.RED + "[Admin] " + EnumChatFormatting.GRAY;
+                case "m": return EnumChatFormatting.AQUA + "[Mod] " + EnumChatFormatting.GRAY;
+                case "v": return EnumChatFormatting.GREEN + "[VIP] " + EnumChatFormatting.GRAY;
                 default: return "";
             }
         }
 
-        private void sendMessage(Channel channel, String message) {
-            write(channel, "PRIVMSG " + ROOM + " :" + message).addListener(result -> {
-                if (result.isSuccess()) {
+        private void sendMessage(Channel channel, String target, String message, boolean echo) {
+            write(channel, "PRIVMSG " + target + " :" + message).addListener(result -> {
+                if (echo && result.isSuccess()) {
                     chat.accept(rank(ownAccount) + nick + ": " + message);
                 }
             });
@@ -457,8 +589,11 @@ public final class IrcClient {
         private void end(String reason) {
             if (!ended) {
                 ended = true;
+                boolean notify = joined || reportFailure || !pending.isEmpty();
                 pending.clear();
-                chat.accept(reason);
+                if (notify) {
+                    chat.accept(reason);
+                }
             }
         }
     }
