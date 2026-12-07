@@ -28,11 +28,13 @@ import net.augustus.commands.impl.ToggleCommand;
 import net.augustus.commands.impl.VClipCommand;
 import net.augustus.events.EventChat;
 import net.augustus.events.EventManager;
+import net.augustus.events.EventTick;
 import net.augustus.events.listeners.ChatListener;
+import net.augustus.events.listeners.TickListener;
 import java.util.ArrayList;
 import java.util.List;
 
-public class CommandManager implements ChatListener {
+public class CommandManager implements ChatListener, TickListener {
    public final AlertCommand alertCommand;
    private final IrcCommand ircCommand = new IrcCommand();
    private List commands;
@@ -40,6 +42,7 @@ public class CommandManager implements ChatListener {
    public CommandManager() {
       this.commands = new ArrayList();
       EventManager.getEventBus().subscribe(5, this);
+      EventManager.getEventBus().subscribe(EventTick.ID, this);
       this.commands.add(new BindCommand());
       this.commands.add(new BindsCommand());
       this.commands.add(new HelpCommand());
@@ -93,6 +96,11 @@ public class CommandManager implements ChatListener {
 
    public List getCommands() {
       return this.commands;
+   }
+
+   @Override
+   public void onPreTick() {
+      this.ircCommand.tick();
    }
 
    public void close() {
