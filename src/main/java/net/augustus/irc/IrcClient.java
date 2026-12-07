@@ -26,13 +26,21 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import javax.net.ssl.SSLParameters;
+import java.io.IOException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.util.ArrayDeque;
+import java.util.Arrays;
+import java.util.Base64;
+import java.util.Locale;
 import java.util.Queue;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 public final class IrcClient {
     private static final Logger LOGGER = LogManager.getLogger("OpenAugi IRC");
@@ -48,7 +56,7 @@ public final class IrcClient {
         this.chat = chat;
     }
 
-    public void send(String username, String message) {
+    public void send(String username, String message, Path gameDirectory) {
         String text = plainText(message).trim();
         if (!message.isEmpty() && text.isEmpty()) {
             chat.accept("Enter a message.");
@@ -59,7 +67,7 @@ public final class IrcClient {
             return;
         }
         if (channel == null || !channel.isOpen()) {
-            connect(username);
+            connect(username, gameDirectory);
         }
         if (channel != null && channel.isOpen() && !text.isEmpty()) {
             Channel current = channel;
@@ -68,16 +76,13 @@ public final class IrcClient {
         }
     }
 
-    private void connect(String username) {
+    private void connect(String username, Path gameDirectory) {
         try {
-            URI address = URI.create(System.getProperty("openaugi.ircUrl", DEFAULT_URL));
-            if (!"wss".equals(address.getScheme()) || address.getHost() == null || address.getRawUserInfo() != null
-                    || address.getRawFragment() != null || address.getPort() > 65535 || address.getPort() == 0) {
-                chat.accept("The IRC address must be a secure WebSocket URL (wss://).");
-                return;
-            }
+            URI address = endpoint();
             int port = address.getPort() == -1 ? 443 : address.getPort();
-            Session next = new Session(username, chat);
+            CompletableFuture<IrcDevice> device = IrcDevice.exists(gameDirectory)
+                    ? CompletableFuture.supplyAsync(() -> loadDevice(gameDirectory, realm(address))) : null;
+            Session next = new Session(username, chat, device);
             WebSocketClientProtocolConfig websocket = WebSocketClientProtocolConfig.newBuilder()
                     .webSocketUri(address)
                     .subprotocol("text.ircv3.net")
@@ -117,6 +122,34 @@ public final class IrcClient {
         }
     }
 
+    public static String deviceCode(Path gameDirectory) throws IOException, InterruptedException {
+        return IrcDevice.load(gameDirectory, realm(endpoint()), true).code;
+    }
+
+    private static URI endpoint() {
+        URI address = URI.create(System.getProperty("openaugi.ircUrl", DEFAULT_URL));
+        if (!"wss".equals(address.getScheme()) || address.getHost() == null || address.getRawUserInfo() != null
+                || address.getRawFragment() != null || address.getPort() > 65535 || address.getPort() == 0) {
+            throw new IllegalArgumentException("The IRC address must be a secure WebSocket URL (wss://)");
+        }
+        return address;
+    }
+
+    private static String realm(URI address) {
+        return address.getHost().toLowerCase(Locale.ROOT) + ":" + (address.getPort() == -1 ? 443 : address.getPort());
+    }
+
+    private static IrcDevice loadDevice(Path gameDirectory, String realm) {
+        try {
+            return IrcDevice.load(gameDirectory, realm, false);
+        } catch (IOException | RuntimeException ex) {
+            LOGGER.debug("Could not read the IRC device key", ex);
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+        }
+        return null;
+    }
+
     public void disconnect() {
         Channel current = channel;
         channel = null;
@@ -138,15 +171,24 @@ public final class IrcClient {
     }
 
     static final class Session extends SimpleChannelInboundHandler<TextWebSocketFrame> {
+        private static final Pattern RANK_ACCOUNT = Pattern.compile("oa([a-f0-9]{12})([oamv])[a-f0-9]{16}");
         private final Queue<String> pending = new ArrayDeque<>();
         private final Consumer<String> chat;
         private final String baseNick;
+        private final CompletableFuture<IrcDevice> device;
         private String nick;
+        private String rankNamespace;
+        private String ownAccount = "";
+        private boolean offersAccountTag;
+        private boolean offersSasl;
+        private boolean authenticating;
+        private boolean authenticationChallengeSeen;
+        private boolean capabilitiesFinished;
         private boolean joined;
         private boolean ended;
         private int nickRetries;
 
-        Session(String username, Consumer<String> chat) {
+        Session(String username, Consumer<String> chat, CompletableFuture<IrcDevice> device) {
             String clean = username.replaceAll("[^A-Za-z0-9_]", "");
             if (clean.isEmpty() || Character.isDigit(clean.charAt(0))) {
                 clean = "Player" + clean;
@@ -154,11 +196,13 @@ public final class IrcClient {
             baseNick = clean.substring(0, Math.min(24, clean.length()));
             nick = baseNick;
             this.chat = chat;
+            this.device = device;
         }
 
         @Override
         public void userEventTriggered(ChannelHandlerContext context, Object event) throws Exception {
             if (event == WebSocketClientProtocolHandler.ClientHandshakeStateEvent.HANDSHAKE_COMPLETE) {
+                write(context.channel(), "CAP LS 302");
                 write(context.channel(), "NICK " + nick);
                 write(context.channel(), "USER openaugi 0 * :OpenAugi IRC");
                 context.executor().schedule(() -> {
@@ -188,10 +232,16 @@ public final class IrcClient {
             if (line.indexOf('\r') >= 0 || line.indexOf('\n') >= 0 || line.indexOf('\0') >= 0) {
                 return;
             }
+            String account = "";
             if (line.startsWith("@")) {
                 int tagsEnd = line.indexOf(' ');
                 if (tagsEnd < 0) {
                     return;
+                }
+                for (String tag : line.substring(1, tagsEnd).split(";")) {
+                    if (tag.startsWith("account=")) {
+                        account = tag.substring("account=".length());
+                    }
                 }
                 line = line.substring(tagsEnd + 1);
             }
@@ -213,6 +263,53 @@ public final class IrcClient {
             }
             Channel channel = context.channel();
             switch (parts[0]) {
+                case "CAP":
+                    handleCapabilities(channel, parts, trailing);
+                    break;
+                case "AUTHENTICATE":
+                    if (authenticating && !authenticationChallengeSeen && parts.length > 1 && "+".equals(parts[1])) {
+                        authenticationChallengeSeen = true;
+                        device.thenAccept(credentials -> context.executor().execute(() -> {
+                            if (ended || !authenticating) {
+                                return;
+                            }
+                            if (credentials == null) {
+                                write(channel, "AUTHENTICATE *");
+                                finishCapabilities(channel);
+                                chat.accept("IRC device key unavailable. Joining as a guest.");
+                            } else {
+                                String request = "\0openaugi-device\0" + credentials.password;
+                                write(channel, "AUTHENTICATE " + Base64.getEncoder().encodeToString(
+                                        request.getBytes(StandardCharsets.US_ASCII)));
+                            }
+                        }));
+                    }
+                    break;
+                case "900":
+                    if (authenticating && parts.length > 3) {
+                        ownAccount = parts[3];
+                    }
+                    break;
+                case "903":
+                    finishCapabilities(channel);
+                    break;
+                case "904":
+                case "905":
+                case "906":
+                case "907":
+                    if (authenticating) {
+                        ownAccount = "";
+                        finishCapabilities(channel);
+                        chat.accept("IRC rank unavailable. Joining as a guest.");
+                    }
+                    break;
+                case "005":
+                    for (String token : parts) {
+                        if (token.matches("OPENAUGIRANKS=[a-f0-9]{12}")) {
+                            rankNamespace = token.substring("OPENAUGIRANKS=".length());
+                        }
+                    }
+                    break;
                 case "PING":
                     if (!trailing.isEmpty() || parts.length > 1) {
                         write(channel, "PONG :" + (trailing.isEmpty() ? parts[1] : trailing));
@@ -244,7 +341,7 @@ public final class IrcClient {
                     break;
                 case "PRIVMSG":
                     if (joined && parts.length > 1 && ROOM.equalsIgnoreCase(parts[1]) && !sender.isEmpty()) {
-                        chat.accept(plainText(sender) + ": " + plainText(trailing));
+                        chat.accept(rank(account) + plainText(sender) + ": " + plainText(trailing));
                     }
                     break;
                 case "KICK":
@@ -272,10 +369,66 @@ public final class IrcClient {
             }
         }
 
+        private void handleCapabilities(Channel channel, String[] parts, String trailing) {
+            if (parts.length < 3 || capabilitiesFinished) {
+                return;
+            }
+            if ("LS".equals(parts[2])) {
+                for (String capability : trailing.split(" ")) {
+                    offersAccountTag |= "account-tag".equals(capability);
+                    offersSasl |= "sasl".equals(capability) || capability.startsWith("sasl=")
+                            && Arrays.asList(capability.substring(5).split(",")).contains("PLAIN");
+                }
+                if (parts.length > 3 && "*".equals(parts[3])) {
+                    return;
+                }
+                String request = offersAccountTag ? "account-tag" : "";
+                if (device != null && offersSasl) {
+                    request = request.isEmpty() ? "sasl" : request + " sasl";
+                }
+                if (request.isEmpty()) {
+                    finishCapabilities(channel);
+                } else {
+                    write(channel, "CAP REQ :" + request);
+                }
+            } else if ("ACK".equals(parts[2])) {
+                if (device != null && Arrays.asList(trailing.split(" ")).contains("sasl")) {
+                    authenticating = true;
+                    write(channel, "AUTHENTICATE PLAIN");
+                } else {
+                    finishCapabilities(channel);
+                }
+            } else if ("NAK".equals(parts[2])) {
+                finishCapabilities(channel);
+            }
+        }
+
+        private void finishCapabilities(Channel channel) {
+            if (!capabilitiesFinished) {
+                capabilitiesFinished = true;
+                authenticating = false;
+                write(channel, "CAP END");
+            }
+        }
+
+        private String rank(String account) {
+            Matcher match = RANK_ACCOUNT.matcher(account);
+            if (rankNamespace == null || !match.matches() || !rankNamespace.equals(match.group(1))) {
+                return "";
+            }
+            switch (match.group(2)) {
+                case "o": return "[Owner] ";
+                case "a": return "[Admin] ";
+                case "m": return "[Mod] ";
+                case "v": return "[VIP] ";
+                default: return "";
+            }
+        }
+
         private void sendMessage(Channel channel, String message) {
             write(channel, "PRIVMSG " + ROOM + " :" + message).addListener(result -> {
                 if (result.isSuccess()) {
-                    chat.accept(nick + ": " + message);
+                    chat.accept(rank(ownAccount) + nick + ": " + message);
                 }
             });
         }

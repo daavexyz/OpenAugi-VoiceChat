@@ -3,6 +3,16 @@ services:
     image: ghcr.io/ergochat/ergo:stable
     init: true
     restart: unless-stopped
+    depends_on:
+      rank-auth:
+        condition: service_healthy
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        namespace=$$(cat /openaugi-auth/namespace)
+        export ERGO__SERVER__ADDITIONAL_ISUPPORT="{OPENAUGIRANKS: \"$$namespace\"}"
+        exec /ircd-bin/run.sh
     environment:
       ERGO__NETWORK__NAME: OpenAugi
       ERGO__SERVER__NAME: irc.davexoxo.icu
@@ -10,10 +20,85 @@ services:
       ERGO__SERVER__ENFORCE_UTF8: "true"
       ERGO__SERVER__IP_LIMITS: '{count: true, max-concurrent-connections: 120, throttle: true, window: 10m, max-connections-per-window: 240, cidr-len-ipv4: 32, cidr-len-ipv6: 64, exempted: ["localhost"]}'
       ERGO__HISTORY__ENABLED: "false"
+      ERGO__ACCOUNTS__REGISTRATION__ENABLED: "false"
+      ERGO__ACCOUNTS__AUTH_SCRIPT: '{"enabled":true,"command":"","socket":"/openaugi-auth/rank.sock","timeout":"5s","max-concurrency":32,"autocreate":true}'
     expose:
       - "8067"
     volumes:
       - irc-data:/ircd
+      - rank-socket:/openaugi-auth
+
+  rank-auth:
+    image: python:3.13-alpine
+    init: true
+    restart: unless-stopped
+    environment:
+      OPENAUGI_IRC_RANKS: "${OPENAUGI_IRC_RANKS:-}"
+    volumes:
+      - rank-socket:/openaugi-auth
+    healthcheck:
+      test: ["CMD", "test", "-S", "/openaugi-auth/rank.sock"]
+      interval: 3s
+      timeout: 2s
+      retries: 5
+    command:
+      - python
+      - -c
+      - |
+        import hashlib
+        import json
+        import os
+        from pathlib import Path
+        import re
+        import secrets
+        import socketserver
+
+        roles = {"owner": "o", "admin": "a", "mod": "m", "vip": "v"}
+        ranks = json.loads(os.environ["OPENAUGI_IRC_RANKS"] or "{}")
+        if not isinstance(ranks, dict) or any(
+            not re.fullmatch(r"[a-f0-9]{64}", device) or not isinstance(role, str) or role not in roles
+            for device, role in ranks.items()
+        ):
+            raise SystemExit("OPENAUGI_IRC_RANKS must map device codes to owner, admin, mod or vip")
+
+        def verify(request, namespace):
+            password = request.get("passphrase") if isinstance(request, dict) else None
+            if not isinstance(password, str) or not re.fullmatch(r"[A-Za-z0-9_-]{43}", password):
+                return {"success": False}
+            if request.get("accountName") != "openaugi-device":
+                return {"success": False}
+            code = hashlib.sha256(password.encode("ascii")).hexdigest()
+            role = ranks.get(code)
+            if role is None:
+                return {"success": False}
+            return {"success": True, "accountName": "oa" + namespace + roles[role] + code[:16]}
+
+        class Auth(socketserver.StreamRequestHandler):
+            def handle(self):
+                self.request.settimeout(3)
+                try:
+                    line = self.rfile.readline(4097)
+                    result = verify(json.loads(line), namespace) if len(line) <= 4096 and line.endswith(b"\n") else {"success": False}
+                    self.wfile.write(json.dumps(result).encode() + b"\n")
+                except (OSError, ValueError):
+                    return
+
+        if __name__ == "__main__":
+            os.umask(0o077)
+            directory = Path("/openaugi-auth")
+            namespace_file = directory / "namespace"
+            if not namespace_file.exists():
+                temporary = directory / "namespace.new"
+                temporary.write_text(secrets.token_hex(6), encoding="ascii")
+                temporary.replace(namespace_file)
+            namespace = namespace_file.read_text(encoding="ascii")
+            if not re.fullmatch(r"[a-f0-9]{12}", namespace):
+                raise SystemExit("Invalid IRC rank namespace")
+            socket = directory / "rank.sock"
+            socket.unlink(missing_ok=True)
+            with socketserver.UnixStreamServer(str(socket), Auth) as service:
+                service.serve_forever()
 
 volumes:
   irc-data:
+  rank-socket:

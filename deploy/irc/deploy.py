@@ -51,7 +51,7 @@ def uuid(item):
     return value
 
 
-def deploy(config):
+def deploy(config, update=False):
     base = config["COOLIFY_URL"].rstrip("/")
     origin = urlparse(base)
     if origin.scheme != "https" or not origin.hostname or origin.username or origin.path or origin.query or origin.fragment:
@@ -72,17 +72,17 @@ def deploy(config):
     server = api("GET", "/servers/" + uuid({"uuid": config["COOLIFY_SERVER_UUID"]}))
     project = unique_named(api("GET", "/projects"), PROJECT)
     service = unique_named(api("GET", "/services"), SERVICE)
+    compose = base64.b64encode(Path(__file__).with_name("compose.yml").read_bytes()).decode()
     if service is None:
         if project is None:
             project = api("POST", "/projects", {"name": PROJECT})
-        compose = Path(__file__).with_name("compose.yml").read_bytes()
         service = api("POST", "/services", {
             "name": SERVICE,
             "description": DESCRIPTION,
             "project_uuid": uuid(project),
             "environment_name": "production",
             "server_uuid": uuid(server),
-            "docker_compose_raw": base64.b64encode(compose).decode(),
+            "docker_compose_raw": compose,
             "urls": [{"name": "irc", "url": f"https://{DOMAIN}:8067"}],
             "instant_deploy": True,
         })
@@ -91,7 +91,11 @@ def deploy(config):
         if service.get("description") != DESCRIPTION or (service_server_uuid and service_server_uuid != uuid(server)):
             raise ValueError("An existing service has the same name but does not match the OpenAugi deployment")
         status = service.get("status", "")
-        if not status.startswith("running"):
+        if update:
+            path = "/services/" + uuid(service)
+            api("PATCH", path, {"docker_compose_raw": compose})
+            api("POST", path + ("/restart" if status.startswith("running") else "/start"))
+        elif not status.startswith("running"):
             api("POST", "/services/" + uuid(service) + "/start")
 
     service_path = "/services/" + uuid(service)
@@ -129,8 +133,10 @@ def websocket_ready(opener):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Deploy OpenAugi IRC to an existing Coolify server")
     parser.add_argument("--env-file", type=Path, help="Local file containing Coolify access settings")
+    parser.add_argument("--update", action="store_true", help="Apply the Compose definition to the existing IRC service")
     try:
-        deploy(load_config(parser.parse_args().env_file))
+        arguments = parser.parse_args()
+        deploy(load_config(arguments.env_file), arguments.update)
     except HTTPError as error:
         detail = error.read().decode("utf-8", "replace").strip()
         sys.exit(f"Coolify API returned HTTP {error.code}" + (f": {detail}" if detail else ""))

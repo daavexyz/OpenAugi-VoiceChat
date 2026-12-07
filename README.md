@@ -84,6 +84,7 @@ Close Prism Launcher, then paste the full command below into PowerShell to updat
 ## In-Game Usage
 
 - **Global IRC:** Type `.irc <message>` in Minecraft chat to join and write to `#openaugi`. Use `.irc` to connect without sending a message and `.irc --disconnect` to leave. IRC uses your Minecraft name as a nickname and connects independently of the Minecraft server.
+- **IRC ranks:** Use `.irc --device` and give the displayed device code to the IRC admin. Reconnect after the admin has granted your rank. OpenAugi derives the IRC credential from a local secret and the OS device ID. Moving your game files to another computer does not transfer your rank.
 - **Open Voice Chat Menu:** Press **L**, go to **Options → Voice Chat**, or click **Voice Chat** in the top-right of the ClickGUI.
 - **Players tab:** Search by Minecraft username and identify players by their skin portraits. Adjust individual voices from 0 to 200% or use **Mute** and **Unmute**. Both voice services use these local settings, which follow the player's UUID across sessions.
 - **ClickGUI Integration:** All toggles and sliders (backend, volume, audio effects, HUD indicators) are also available under **MISC → Voice Chat**. The **Audio** tab has device selection, input and output tests, and push-to-talk settings.
@@ -124,6 +125,8 @@ JAVA_HOME=/usr/lib/jvm/java-21-openjdk ./gradlew build compatibilityJar \
 ### Hosting IRC on Coolify
 
 Run `python3 deploy/irc/deploy.py --env-file /path/to/coolify.env` with `COOLIFY_URL`, `COOLIFY_API_KEY`, and `COOLIFY_SERVER_UUID` in the local file or environment. The Compose service runs Ergo behind Coolify's HTTPS proxy. Its hostname is `irc.davexoxo.icu` and the proxy forwards to container port `8067`. The hostname needs to resolve to the Coolify proxy. For a different IRC endpoint, set `-Dopenaugi.ircUrl=wss://your-host/webirc` in the launcher.
+
+For an existing service, add `--update` to install the rank configuration. Set `OPENAUGI_IRC_RANKS` in Coolify to a JSON object mapping device codes to `owner`, `admin`, `mod`, or `vip`, then redeploy. Remove an entry to revoke the rank on reconnect. These labels do not grant IRC operator permissions. Guests can keep chatting, and the rank service does not collect raw device IDs or Minecraft credentials.
 
 <details>
 <summary>Original OpenAugustus Build &amp; Run Commands</summary>
