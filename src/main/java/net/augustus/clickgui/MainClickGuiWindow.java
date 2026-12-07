@@ -34,6 +34,11 @@ import net.minecraft.client.gui.ScaledResolution;
 import org.lwjgl.opengl.GL11;
 
 public class MainClickGuiWindow extends ClickGuiWindow {
+   private static final Categorys[] TAB_ORDER = {
+      Categorys.COMBAT, Categorys.LEGIT, Categorys.LATENCY, Categorys.MOVEMENT, Categorys.PLAYER,
+      Categorys.RENDER, Categorys.WORLD, Categorys.MISC, Categorys.FUN
+   };
+
    public int tooltipX;
    public int tooltipY;
    private CategoryTabButton contextMenuCategory;
@@ -453,7 +458,7 @@ public MainClickGuiWindow(String str, int n, int n2, int n3, int n4) {
       this.moduleFont = FontManager.consolas32;
       int n5 = 0;
 
-      for (Categorys categorys : Categorys.values()) {
+      for (Categorys categorys : TAB_ORDER) {
          if (!categorys.hidden) {
             CategoryTabButton categoryTabButton2 = new CategoryTabButton(220 + n5, 50, 11, 7, categorys, this.moduleFont);
             this.categoryTabs.add(categoryTabButton2);

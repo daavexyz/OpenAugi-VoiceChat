@@ -125,8 +125,8 @@ downgradeJava8Deps.configure {
     dependsOn voicechatCodec
 }
 
-def labyVoiceGson = configurations.detachedConfiguration(dependencies.create('com.google.code.gson:gson:2.13.1'))
-labyVoiceGson.transitive = false
+def bundledGson = configurations.detachedConfiguration(dependencies.create('com.google.code.gson:gson:2.13.1'))
+bundledGson.transitive = false
 
 // Gradle 8.14 runs on Java 21. Invoke JDK 25 directly for the separate voice process.
 def javacName = currentOs.isWindows() ? 'javac.exe' : 'javac'
@@ -135,7 +135,7 @@ def labyVoiceCompiler = providers.gradleProperty('voicechatJdk25')
         .orElse(javacName)
 def labyVoiceSources = files(fileTree('src/labyVoice/java') { include '**/*.java' },
         'src/main/java/net/augustus/voicechat/LabyVoicePipe.java')
-def labyVoiceClasspath = files(voicechatJarPath.map { file(it) }, labyVoiceGson)
+def labyVoiceClasspath = files(voicechatJarPath.map { file(it) }, bundledGson)
 def labyVoiceClasses = layout.buildDirectory.dir('classes/labyVoice')
 def compileLabyVoice = tasks.register('compileLabyVoice', Exec) {
     inputs.files(labyVoiceSources, labyVoiceClasspath)
@@ -161,7 +161,7 @@ def labyVoiceBridge = tasks.register('labyVoiceBridge', Jar) {
     from({ zipTree(file(voicechatJarPath.get())) }) {
         include 'net/labymod/voice/**'
     }
-    from({ labyVoiceGson.collect { zipTree(it) } }) {
+    from({ bundledGson.collect { zipTree(it) } }) {
         include 'com/google/gson/**', 'META-INF/LICENSE', 'META-INF/NOTICE'
     }
 }
@@ -507,6 +507,25 @@ tasks.named('assemble') {
 def compatibilityClientName = 'OpenAugustus'
 def compatibilityDir = layout.buildDirectory.dir("compatibility/${compatibilityClientName}")
 def compatibilityServicesDir = layout.buildDirectory.dir('tmp/compatibilityJar-services')
+def updateReleaseTag = providers.gradleProperty('openaugiReleaseTag').getOrElse('')
+if (!updateReleaseTag.isEmpty() && !(updateReleaseTag ==~ /b[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9}-voicechat\.[0-9]{1,9}/)) {
+    throw new GradleException('openaugiReleaseTag must match the GitHub release tag, for example b4.23.3-voicechat.3.')
+}
+
+def updateHelper = tasks.register('updateHelper', Jar) {
+    archiveFileName = 'openaugi-updater.jar'
+    destinationDirectory = layout.buildDirectory.dir('updater')
+    dependsOn tasks.named('compileJava')
+    manifest {
+        attributes 'Main-Class': 'net.augustus.update.ClientUpdater'
+    }
+    from(sourceSets.main.output.classesDirs) {
+        include 'net/augustus/update/ClientUpdater*.class'
+    }
+    from({ bundledGson.collect { zipTree(it) } }) {
+        include 'com/google/gson/**', 'META-INF/LICENSE', 'META-INF/NOTICE'
+    }
+}
 
 def isLauncherProvidedNativeDep = { File f ->
     String n = f.name
@@ -539,6 +558,10 @@ def compatibilityJar = tasks.register('compatibilityJar', Jar) {
             'Main-Class': 'net.minecraft.client.main.Main',
             'Multi-Release': 'true'
         )
+    }
+    if (!updateReleaseTag.isEmpty()) {
+        manifest.attributes('OpenAugi-Release-Tag': updateReleaseTag)
+        from(updateHelper.flatMap { it.archiveFile })
     }
 
     from(sourceSets.main.output)

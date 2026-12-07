@@ -18,6 +18,7 @@ import java.util.Locale;
 import joptsimple.OptionParser;
 import joptsimple.OptionSet;
 import joptsimple.OptionSpec;
+import net.augustus.update.ClientUpdater;
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.Session;
 
@@ -176,6 +177,7 @@ public class Main {
       OptionSpec<String> optionSpec19 = optionParser.accepts("userType").withRequiredArg().defaultsTo("legacy");
       OptionSpec<String> optionSpec20 = optionParser.nonOptions();
       OptionSet optionSet = optionParser.parse(args);
+      ClientUpdater.start(Main.class);
       List<String> list = optionSet.valuesOf(optionSpec20);
       if (!list.isEmpty()) {
          System.out.println("Completely ignored arguments: " + list);

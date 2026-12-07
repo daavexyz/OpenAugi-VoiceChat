@@ -29,6 +29,10 @@ OpenAugi runs on **Java 8**, while an integrated helper process launches the Lab
 
 Downloads the pre-built client from the latest [GitHub Release](https://github.com/daavexyz/OpenAugi-VoiceChat/releases/latest), sets up Temurin JDK 8 with SHA-256 verification if missing, and creates the **OpenAugi 1.8.9 VoiceChat** profile. The official Windows installer and both Prism installers also set up JDK 25 for LabyMod VoiceChat.
 
+### Automatic updates
+
+Install an updater-enabled release once. Each launch checks GitHub in the background. OpenAugi verifies the SHA-256 checksum and installs the new client JAR after Minecraft exits. Your worlds, settings, and launcher profile stay in place. To turn off downloads, add the Java argument `-Dopenaugi.autoUpdate=false`.
+
 ### Official Minecraft Launcher (`.minecraft`)
 
 Installs the version into `versions/OpenAugi-1.8.9-VoiceChat/` and adds the **OpenAugi 1.8.9 VoiceChat** profile to the official launcher.
@@ -79,8 +83,9 @@ Close Prism Launcher, then paste the full command below into PowerShell to updat
 
 ## In-Game Usage
 
+- **Global IRC:** Type `.irc <message>` in Minecraft chat to join and write to `#openaugi`. Use `.irc` to connect without sending a message and `.irc --disconnect` to leave. IRC uses your Minecraft name as a nickname and connects independently of the Minecraft server.
 - **Open Voice Chat Menu:** Press **L**, go to **Options → Voice Chat**, or click **Voice Chat** in the top-right of the ClickGUI.
-- **Players tab:** Adjust individual voices from 0 to 200% or use **Mute** and **Unmute**. Both voice services use these local settings, which follow the player's UUID across sessions.
+- **Players tab:** Search by Minecraft username and identify players by their skin portraits. Adjust individual voices from 0 to 200% or use **Mute** and **Unmute**. Both voice services use these local settings, which follow the player's UUID across sessions.
 - **ClickGUI Integration:** All toggles and sliders (backend, volume, audio effects, HUD indicators) are also available under **MISC → Voice Chat**. The **Audio** tab has device selection, input and output tests, and push-to-talk settings.
 - **Default Controls (rebindable under *Controls → Multiplayer*):**
   - **L** – Open Voice Chat menu
@@ -113,7 +118,12 @@ JAVA_HOME=/usr/lib/jvm/java-21-openjdk ./gradlew build compatibilityJar \
 ### Build Artifacts & Running
 - Standalone JAR: `build/libs/openaugustus-b4.23.3-all.jar`
 - Launcher-compatible JAR & JSON: `build/compatibility/OpenAugustus/OpenAugustus.jar`
+- For GitHub releases, pass `-PopenaugiReleaseTag=b4.23.3-voicechat.3` (using the exact tag for the intended release) to `compatibilityJar`. Publish the resulting JAR as `OpenAugustus.jar` under that tag so existing clients can verify and install it. Releases that require different launcher metadata need a manual installer update.
 - The client runs on Java 8. The voice bridge checks `OPENAUGI_JAVA25`, installer-managed Java locations, `JAVA_HOME`, and `PATH` for Java 25 or newer. In Prism, you can set `OPENAUGI_JAVA25` in the instance's Environment Variables to the full path of the Java 25 executable (`bin/java.exe` on Windows).
+
+### Hosting IRC on Coolify
+
+Run `python3 deploy/irc/deploy.py --env-file /path/to/coolify.env` with `COOLIFY_URL`, `COOLIFY_API_KEY`, and `COOLIFY_SERVER_UUID` in the local file or environment. The Compose service runs Ergo behind Coolify's HTTPS proxy. Its hostname is `irc.davexoxo.icu` and the proxy forwards to container port `8067`. The hostname needs to resolve to the Coolify proxy. For a different IRC endpoint, set `-Dopenaugi.ircUrl=wss://your-host/webirc` in the launcher.
 
 <details>
 <summary>Original OpenAugustus Build &amp; Run Commands</summary>

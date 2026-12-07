@@ -188,6 +188,9 @@ public class Augustus {
          return;
       }
       this.shuttingDown = true;
+      if (this.commandManager != null) {
+         this.commandManager.close();
+      }
 
       try {
          if (this.moduleManager != null && this.moduleManager.clickGui != null && this.moduleManager.clickGui.isToggled()) {

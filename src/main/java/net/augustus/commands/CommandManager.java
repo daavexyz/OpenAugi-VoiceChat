@@ -17,6 +17,7 @@ import net.augustus.commands.impl.GcCommand;
 import net.augustus.commands.impl.HClipCommand;
 import net.augustus.commands.impl.HelpCommand;
 import net.augustus.commands.impl.IgnCommand;
+import net.augustus.commands.impl.IrcCommand;
 import net.augustus.commands.impl.KillMessageCommand;
 import net.augustus.commands.impl.MotionModifierCommand;
 import net.augustus.commands.impl.PanicCommand;
@@ -33,6 +34,7 @@ import java.util.List;
 
 public class CommandManager implements ChatListener {
    public final AlertCommand alertCommand;
+   private final IrcCommand ircCommand = new IrcCommand();
    private List commands;
 
    public CommandManager() {
@@ -42,6 +44,7 @@ public class CommandManager implements ChatListener {
       this.commands.add(new BindsCommand());
       this.commands.add(new HelpCommand());
       this.commands.add(new IgnCommand());
+      this.commands.add(this.ircCommand);
       this.commands.add(new ToggleCommand());
       this.commands.add(new FuckerCommand());
       this.commands.add(new ClickerCommand());
@@ -77,7 +80,9 @@ public class CommandManager implements ChatListener {
          if (args.length > 0 && args[0].equalsIgnoreCase(command.getCommand())) {
             command.commandAction(args, message);
             event.cancel();
-            Augustus.getInstance().getConfigManager().saveAllAsync();
+            if (command != this.ircCommand) {
+               Augustus.getInstance().getConfigManager().saveAllAsync();
+            }
          }
       }
 
@@ -88,5 +93,9 @@ public class CommandManager implements ChatListener {
 
    public List getCommands() {
       return this.commands;
+   }
+
+   public void close() {
+      this.ircCommand.close();
    }
 }

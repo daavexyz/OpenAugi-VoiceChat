@@ -1,0 +1,19 @@
+services:
+  irc:
+    image: ghcr.io/ergochat/ergo:stable
+    init: true
+    restart: unless-stopped
+    environment:
+      ERGO__NETWORK__NAME: OpenAugi
+      ERGO__SERVER__NAME: irc.davexoxo.icu
+      ERGO__SERVER__LISTENERS: '{":8067": {websocket: true}}'
+      ERGO__SERVER__ENFORCE_UTF8: "true"
+      ERGO__SERVER__IP_LIMITS: '{count: true, max-concurrent-connections: 120, throttle: true, window: 10m, max-connections-per-window: 240, cidr-len-ipv4: 32, cidr-len-ipv6: 64, exempted: ["localhost"]}'
+      ERGO__HISTORY__ENABLED: "false"
+    expose:
+      - "8067"
+    volumes:
+      - irc-data:/ircd
+
+volumes:
+  irc-data:
