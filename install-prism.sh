@@ -288,11 +288,12 @@ def ini_string(value: str) -> str:
 env = ini_string(json.dumps({"OPENAUGI_JAVA25": str(java25)}))
 cfg = (
     "[General]\n"
+    "ConfigVersion=1.3\n"
     "InstanceType=OneSix\n"
     f"name={profile_name}\n"
     "iconKey=default\n"
     "OverrideJavaLocation=true\n"
-    "AutoSelectJava=false\n"
+    "AutomaticJava=false\n"
     f"JavaPath={ini_string(str(java8))}\n"
     "OverrideJavaArgs=true\n"
     "JvmArgs=\n"

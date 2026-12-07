@@ -101,7 +101,8 @@ public final class LegacyVoiceChat {
             return;
         }
         if (address instanceof InetSocketAddress && labySession == null) {
-            labySession = new LabyVoiceSession((InetSocketAddress) address, minecraft.getSessionService(), account);
+            labySession = new LabyVoiceSession((InetSocketAddress) address, minecraft.getSessionService(),
+                    account, minecraft.mcDataDir.toPath());
             applyAudioSettings();
             labySession.start();
         }

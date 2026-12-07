@@ -192,7 +192,8 @@ final class VoiceChatAudio {
 
     boolean isSpeaking(UUID player) {
         Long time = lastSpoken.get(player);
-        return time != null && System.nanoTime() - time < SPEAKING_HOLD_NANOS;
+        return time != null && settings.playerAudio(player).gain() > 0
+                && System.nanoTime() - time < SPEAKING_HOLD_NANOS;
     }
 
     void markDiscovered(UUID player) {
@@ -430,7 +431,10 @@ final class VoiceChatAudio {
             stream.decoder.resetState();
             return false;
         }
-        double volume = 1;
+        double volume = settings.playerAudio(sound.sender).gain();
+        if (volume == 0) {
+            return false;
+        }
         double pan = 0;
         if (sound.type != VoiceChatProtocol.STATIC_SOUND) {
             Scene current = scene;
@@ -442,7 +446,7 @@ final class VoiceChatAudio {
             double dy = position.y - current.listener.y;
             double dz = position.z - current.listener.z;
             double distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
-            volume = Math.max(0, 1 - distance / sound.distance);
+            volume *= Math.max(0, 1 - distance / sound.distance);
             double horizontalDistance = Math.hypot(dx, dz);
             if (horizontalDistance > 0) {
                 pan = (-Math.cos(current.yaw) * dx - Math.sin(current.yaw) * dz) / horizontalDistance;

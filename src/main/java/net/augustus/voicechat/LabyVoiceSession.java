@@ -73,6 +73,7 @@ final class LabyVoiceSession implements AutoCloseable {
     private final MinecraftSessionService sessionService;
     private final Session account;
     private final UUID selfId;
+    private final Path gameDirectory;
     private final AtomicBoolean closed = new AtomicBoolean();
     private final ArrayBlockingQueue<byte[]> outgoingAudio = new ArrayBlockingQueue<>(8);
     final ConcurrentLinkedQueue<String> serverMessages = new ConcurrentLinkedQueue<>();
@@ -86,11 +87,12 @@ final class LabyVoiceSession implements AutoCloseable {
     volatile boolean connected;
     volatile int voiceDistance = 48;
 
-    LabyVoiceSession(InetSocketAddress server, MinecraftSessionService sessionService, Session account) {
+    LabyVoiceSession(InetSocketAddress server, MinecraftSessionService sessionService, Session account, Path gameDirectory) {
         this.server = server;
         this.sessionService = sessionService;
         this.account = account;
         this.selfId = account.getProfile().getId();
+        this.gameDirectory = gameDirectory;
     }
 
     void start() {
@@ -150,13 +152,22 @@ final class LabyVoiceSession implements AutoCloseable {
             if (resource == null) {
                 throw new IOException("Missing " + BRIDGE_RESOURCE);
             }
+            Path java = LabyVoiceJava.find(gameDirectory);
+            if (closed.get()) {
+                return;
+            }
+            if (java == null) {
+                lastServerMessage = "Java 25+ required. Set OPENAUGI_JAVA25 to its java executable.";
+                LOGGER.warn(lastServerMessage);
+                return;
+            }
             jar = Files.createTempFile("openaugi-laby-voice-", ".jar");
             Files.copy(resource, jar, StandardCopyOption.REPLACE_EXISTING);
             if (closed.get()) {
                 return;
             }
-            String java = System.getenv("OPENAUGI_JAVA25");
-            process = new ProcessBuilder(java == null || java.isEmpty() ? "java" : java, "-jar", jar.toString())
+            LOGGER.info("Starting LabyMod voice bridge with {}", java);
+            process = new ProcessBuilder(java.toString(), "-jar", jar.toString())
                     .redirectError(ProcessBuilder.Redirect.INHERIT)
                     .start();
             bridge = process;
@@ -175,8 +186,10 @@ final class LabyVoiceSession implements AutoCloseable {
             }
         } catch (IOException ex) {
             if (!closed.get()) {
-                LOGGER.warn("LabyMod Voice Chat failed. Check that OPENAUGI_JAVA25 points to Java 25.", ex);
+                LOGGER.warn("LabyMod Voice Chat failed", ex);
             }
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
         } finally {
             close();
             if (process != null) {

@@ -152,11 +152,12 @@ try {
     $java8Esc = $java8.Replace('\', '\\').Replace('"', '\"')
     $cfg = @"
 [General]
+ConfigVersion=1.3
 InstanceType=OneSix
 name=$ProfileName
 iconKey=default
 OverrideJavaLocation=true
-AutoSelectJava=false
+AutomaticJava=false
 JavaPath="$java8Esc"
 OverrideJavaArgs=true
 JvmArgs=

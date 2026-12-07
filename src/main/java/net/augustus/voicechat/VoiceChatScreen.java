@@ -1,17 +1,26 @@
 package net.augustus.voicechat;
 
+import com.mojang.authlib.GameProfile;
 import net.augustus.render.RenderUtil;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.FontRenderer;
 import net.minecraft.client.gui.GuiButton;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.network.NetHandlerPlayClient;
+import net.minecraft.client.network.NetworkPlayerInfo;
 import net.minecraft.client.settings.GameSettings;
+import net.minecraft.entity.player.EntityPlayer;
 import org.lwjgl.input.Keyboard;
+import org.lwjgl.input.Mouse;
 
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 import java.util.function.IntConsumer;
 
 public final class VoiceChatScreen extends GuiScreen {
@@ -36,6 +45,11 @@ public final class VoiceChatScreen extends GuiScreen {
     private static final int DISPLAY_TAB = 18;
     private static final int FX_MODE = 19;
     private static final int RECONNECT = 20;
+    private static final int PLAYERS_TAB = 21;
+    private static final int PREVIOUS_PLAYERS = 22;
+    private static final int NEXT_PLAYERS = 23;
+    private static final int PLAYER_MUTE_BASE = 24;
+    private static final int PLAYERS_PER_PAGE = 4;
     private static final int PANEL_HEIGHT = 218;
     static final int TEXT = 0xFFE9EFF7;
     static final int SECONDARY_TEXT = 0xFFADBCCE;
@@ -66,6 +80,9 @@ public final class VoiceChatScreen extends GuiScreen {
     private Control hud;
     private Control nametags;
     private Control talkingPlayers;
+    private List<Map.Entry<UUID, String>> players = Collections.emptyList();
+    private int playerPage;
+    private int playerRefreshTicks;
     private int tab = AUDIO_TAB;
     private boolean rebuild;
     private boolean cancelled;
@@ -96,16 +113,19 @@ public final class VoiceChatScreen extends GuiScreen {
 
         buttonList.clear();
         backend = add(BACKEND, left + innerWidth - 118, top + 10, 118, "");
-        int tabWidth = (innerWidth - 12) / 3;
+        int tabWidth = (innerWidth - 18) / 4;
         add(AUDIO_TAB, left, top + 34, tabWidth, "Audio").selected = tab == AUDIO_TAB;
         add(EFFECTS_TAB, left + tabWidth + 6, top + 34, tabWidth, "Effects").selected = tab == EFFECTS_TAB;
-        add(DISPLAY_TAB, left + 2 * (tabWidth + 6), top + 34, innerWidth - 2 * (tabWidth + 6), "Display").selected = tab == DISPLAY_TAB;
+        add(DISPLAY_TAB, left + 2 * (tabWidth + 6), top + 34, tabWidth, "Display").selected = tab == DISPLAY_TAB;
+        add(PLAYERS_TAB, left + 3 * (tabWidth + 6), top + 34, innerWidth - 3 * (tabWidth + 6), "Players").selected = tab == PLAYERS_TAB;
         if (tab == AUDIO_TAB) {
             initAudio(left, right, half);
         } else if (tab == EFFECTS_TAB) {
             initEffects(left, right, half, innerWidth);
-        } else {
+        } else if (tab == DISPLAY_TAB) {
             initDisplay(left, right, half, innerWidth);
+        } else {
+            initPlayers(left, innerWidth);
         }
         int rightEdge = left + innerWidth;
         reconnect = add(RECONNECT, left, top + 190, 86, "Reconnect");
@@ -168,6 +188,92 @@ public final class VoiceChatScreen extends GuiScreen {
         talkingPlayers = add(TALKING_PLAYERS, left, top + 84, innerWidth, "");
     }
 
+    private void initPlayers(int left, int innerWidth) {
+        players = collectPlayers();
+        playerPage = Math.min(playerPage, playerPageCount() - 1);
+        int first = playerPage * PLAYERS_PER_PAGE;
+        int sliderWidth = innerWidth - 78;
+        for (int i = first; i < Math.min(first + PLAYERS_PER_PAGE, players.size()); i++) {
+            Map.Entry<UUID, String> player = players.get(i);
+            UUID id = player.getKey();
+            VoiceChatSettings.PlayerAudio audio = draft.playerAudio(id);
+            int y = top + 62 + (i - first) * 22;
+            buttonList.add(new VoiceSlider(left, y, sliderWidth, player.getValue(), "%", 0,
+                    VoiceChatSettings.MAX_PLAYER_VOLUME, audio.volume, value -> {
+                        draft.setPlayerAudio(id, value, draft.playerAudio(id).muted);
+                        autosave();
+                    }));
+            Control muteButton = add(PLAYER_MUTE_BASE + i - first, left + sliderWidth + 6, y, 72, "");
+            setPlayerMuteLabel(muteButton, audio.muted);
+        }
+        if (playerPageCount() > 1) {
+            add(PREVIOUS_PLAYERS, left, top + 150, 72, "Previous").enabled = playerPage > 0;
+            add(NEXT_PLAYERS, left + innerWidth - 72, top + 150, 72, "Next").enabled = playerPage + 1 < playerPageCount();
+        }
+    }
+
+    private List<Map.Entry<UUID, String>> collectPlayers() {
+        NetHandlerPlayClient connection = mc.getNetHandler();
+        if (connection == null || mc.thePlayer == null || mc.theWorld == null) {
+            return Collections.emptyList();
+        }
+        Map<UUID, String> names = new HashMap<>();
+        for (Object entry : connection.getPlayerInfoMap()) {
+            GameProfile profile = ((NetworkPlayerInfo) entry).getGameProfile();
+            if (profile.getId() != null && profile.getName() != null && !profile.getName().isEmpty()) {
+                names.put(profile.getId(), profile.getName());
+            }
+        }
+        for (Object entry : mc.theWorld.playerEntities) {
+            EntityPlayer player = (EntityPlayer) entry;
+            names.putIfAbsent(player.getUniqueID(), player.getName());
+        }
+        names.remove(mc.thePlayer.getUniqueID());
+        List<Map.Entry<UUID, String>> roster = new ArrayList<>(names.entrySet());
+        roster.sort(Comparator.comparing((Map.Entry<UUID, String> player) -> player.getValue(),
+                String.CASE_INSENSITIVE_ORDER).thenComparing(Map.Entry::getKey));
+        return roster;
+    }
+
+    private int playerPageCount() {
+        return Math.max(1, (players.size() + PLAYERS_PER_PAGE - 1) / PLAYERS_PER_PAGE);
+    }
+
+    private void changePlayerPage(int direction) {
+        int next = Math.max(0, Math.min(playerPageCount() - 1, playerPage + direction));
+        if (next != playerPage) {
+            playerPage = next;
+            rebuild = true;
+        }
+    }
+
+    private boolean isDraggingSlider() {
+        for (Object button : buttonList) {
+            if (button instanceof VoiceSlider && ((VoiceSlider) button).dragging) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    @Override
+    public void updateScreen() {
+        super.updateScreen();
+        if (tab == PLAYERS_TAB && ++playerRefreshTicks >= 20 && !isDraggingSlider()) {
+            playerRefreshTicks = 0;
+            rebuild |= !players.equals(collectPlayers());
+        }
+    }
+
+    @Override
+    public void handleMouseInput() throws IOException {
+        super.handleMouseInput();
+        int wheel = Mouse.getEventDWheel();
+        if (tab == PLAYERS_TAB && wheel != 0 && !isDraggingSlider()) {
+            changePlayerPage(wheel > 0 ? -1 : 1);
+        }
+    }
+
     private Control add(int id, int x, int y, int width, String label) {
         Control button = new Control(id, x, y, width, label);
         buttonList.add(button);
@@ -186,7 +292,7 @@ public final class VoiceChatScreen extends GuiScreen {
             setToggle(hud, "Mic status HUD", draft.showStatusIcon);
             setToggle(nametags, "Nametag icons", draft.showNameTagIcons);
             setToggle(talkingPlayers, "Speaking players list", draft.showTalkingPlayers);
-        } else {
+        } else if (tab == AUDIO_TAB) {
             microphone.displayString = "Mic: " + microphoneLabel() + " >";
             speaker.displayString = "Output: " + deviceLabel(speakers, draft.speaker) + " >";
             activation.displayString = draft.voiceActivation ? "Voice activation" : "Push to talk";
@@ -202,6 +308,11 @@ public final class VoiceChatScreen extends GuiScreen {
     private static void setToggle(Control button, String label, boolean on) {
         button.selected = on;
         button.displayString = label + (on ? ": On" : ": Off");
+    }
+
+    private static void setPlayerMuteLabel(Control button, boolean muted) {
+        button.selected = muted;
+        button.displayString = muted ? "Unmute" : "Mute";
     }
 
     @Override
@@ -224,11 +335,16 @@ public final class VoiceChatScreen extends GuiScreen {
             case AUDIO_TAB:
             case EFFECTS_TAB:
             case DISPLAY_TAB:
+            case PLAYERS_TAB:
                 if (tab != button.id) {
                     stopPreview();
                     tab = button.id;
                     rebuild = true;
                 }
+                return;
+            case PREVIOUS_PLAYERS:
+            case NEXT_PLAYERS:
+                changePlayerPage(button.id == PREVIOUS_PLAYERS ? -1 : 1);
                 return;
             case OVERDRIVE:
                 draft.overdrive = !draft.overdrive;
@@ -303,6 +419,12 @@ public final class VoiceChatScreen extends GuiScreen {
                 mc.displayGuiScreen(parentScreen);
                 break;
             default:
+                if (button.id >= PLAYER_MUTE_BASE && button.id < PLAYER_MUTE_BASE + PLAYERS_PER_PAGE && !rebuild) {
+                    UUID player = players.get(playerPage * PLAYERS_PER_PAGE + button.id - PLAYER_MUTE_BASE).getKey();
+                    VoiceChatSettings.PlayerAudio audio = draft.playerAudio(player);
+                    draft.setPlayerAudio(player, audio.volume, !audio.muted);
+                    setPlayerMuteLabel((Control) button, !audio.muted);
+                }
                 break;
         }
         if (button.id != CANCEL && button.id != SAVE && button.id != INPUT_TEST && button.id != OUTPUT_TEST) {
@@ -355,6 +477,13 @@ public final class VoiceChatScreen extends GuiScreen {
 
         if (tab == DISPLAY_TAB) {
             drawNametagPreview(left, right);
+        } else if (tab == PLAYERS_TAB) {
+            if (players.isEmpty()) {
+                drawCenteredString(fontRendererObj, "No other players available", width / 2, top + 91, SECONDARY_TEXT);
+            } else if (playerPageCount() > 1) {
+                drawCenteredString(fontRendererObj, (playerPage + 1) + " / " + playerPageCount(),
+                        width / 2, top + 155, SECONDARY_TEXT);
+            }
         }
         if (saveError != null) {
             drawMessage(saveError, 0xFFFFAAAA);
@@ -590,8 +719,11 @@ public final class VoiceChatScreen extends GuiScreen {
 
         private void setFromMouse(int x) {
             float ratio = (x - xPosition - 6) / (float) (width - 12);
-            value = min + Math.round((max - min) * Math.max(0, Math.min(1, ratio)));
-            onChange.accept(value);
+            int next = min + Math.round((max - min) * Math.max(0, Math.min(1, ratio)));
+            if (next != value) {
+                value = next;
+                onChange.accept(value);
+            }
         }
     }
 }

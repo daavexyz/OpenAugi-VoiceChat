@@ -11,11 +11,31 @@ import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.HashMap;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Properties;
+import java.util.UUID;
 
 public final class VoiceChatSettings {
     private static final Logger LOGGER = LogManager.getLogger("OpenAugi Voice Chat");
+    private static final String PLAYER_PREFIX = "player.";
+    static final int MAX_PLAYER_VOLUME = 200;
+    private static final PlayerAudio DEFAULT_PLAYER_AUDIO = new PlayerAudio(100, false);
+
+    static final class PlayerAudio {
+        final int volume;
+        final boolean muted;
+
+        PlayerAudio(int volume, boolean muted) {
+            this.volume = Math.max(0, Math.min(MAX_PLAYER_VOLUME, volume));
+            this.muted = muted;
+        }
+
+        double gain() {
+            return muted ? 0 : volume / 100.0;
+        }
+    }
 
     enum Backend {
         LABY("LabyMod"), SVC("Simple Voice Chat"), OFF("Off");
@@ -60,6 +80,20 @@ public final class VoiceChatSettings {
     boolean showStatusIcon = true;
     boolean showNameTagIcons = true;
     boolean showTalkingPlayers = true;
+    private final Map<UUID, PlayerAudio> playerAudio = new HashMap<>();
+
+    PlayerAudio playerAudio(UUID player) {
+        return playerAudio.getOrDefault(player, DEFAULT_PLAYER_AUDIO);
+    }
+
+    void setPlayerAudio(UUID player, int volume, boolean muted) {
+        PlayerAudio audio = new PlayerAudio(volume, muted);
+        if (audio.volume == DEFAULT_PLAYER_AUDIO.volume && !audio.muted) {
+            playerAudio.remove(player);
+        } else {
+            playerAudio.put(player, audio);
+        }
+    }
 
     VoiceChatSettings copy() {
         VoiceChatSettings settings = new VoiceChatSettings();
@@ -81,6 +115,7 @@ public final class VoiceChatSettings {
         settings.showStatusIcon = showStatusIcon;
         settings.showNameTagIcons = showNameTagIcons;
         settings.showTalkingPlayers = showTalkingPlayers;
+        settings.playerAudio.putAll(playerAudio);
         return settings;
     }
 
@@ -129,6 +164,20 @@ public final class VoiceChatSettings {
         settings.showStatusIcon = Boolean.parseBoolean(properties.getProperty("showStatusIcon", "true"));
         settings.showNameTagIcons = Boolean.parseBoolean(properties.getProperty("showNameTagIcons", "true"));
         settings.showTalkingPlayers = Boolean.parseBoolean(properties.getProperty("showTalkingPlayers", "true"));
+        for (String key : properties.stringPropertyNames()) {
+            if (!key.startsWith(PLAYER_PREFIX)) {
+                continue;
+            }
+            String[] values = properties.getProperty(key).split(",", 2);
+            if (values.length == 2) {
+                try {
+                    UUID player = UUID.fromString(key.substring(PLAYER_PREFIX.length()));
+                    settings.setPlayerAudio(player, Integer.parseInt(values[0]), Boolean.parseBoolean(values[1]));
+                } catch (IllegalArgumentException ignored) {
+                    // A malformed player entry does not invalidate the other settings.
+                }
+            }
+        }
         return settings;
     }
 
@@ -152,6 +201,8 @@ public final class VoiceChatSettings {
         properties.setProperty("showStatusIcon", Boolean.toString(showStatusIcon));
         properties.setProperty("showNameTagIcons", Boolean.toString(showNameTagIcons));
         properties.setProperty("showTalkingPlayers", Boolean.toString(showTalkingPlayers));
+        playerAudio.forEach((player, audio) ->
+                properties.setProperty(PLAYER_PREFIX + player, audio.volume + "," + audio.muted));
         Path file = path(gameDir);
         Files.createDirectories(file.getParent());
         Path temp = Files.createTempFile(file.getParent(), "openaugi-voicechat", ".tmp");

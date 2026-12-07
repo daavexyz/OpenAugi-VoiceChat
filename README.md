@@ -80,6 +80,7 @@ Update an existing instance:
 ## In-Game Usage
 
 - **Open Voice Chat Menu:** Press **L**, go to **Options → Voice Chat**, or click **Voice Chat** in the top-right of the ClickGUI.
+- **Players tab:** Adjust individual voices from 0 to 200% or use **Mute** and **Unmute**. Both voice services use these local settings, which follow the player's UUID across sessions.
 - **ClickGUI Integration:** All toggles and sliders (backend, volume, audio effects, HUD indicators) are also available under **MISC → Voice Chat**. The **Audio** tab has device selection, input and output tests, and push-to-talk settings.
 - **Default Controls (rebindable under *Controls → Multiplayer*):**
   - **L** – Open Voice Chat menu
@@ -112,7 +113,7 @@ JAVA_HOME=/usr/lib/jvm/java-21-openjdk ./gradlew build compatibilityJar \
 ### Build Artifacts & Running
 - Standalone JAR: `build/libs/openaugustus-b4.23.3-all.jar`
 - Launcher-compatible JAR & JSON: `build/compatibility/OpenAugustus/OpenAugustus.jar`
-- The client runs on Java 8; the voice chat bridge uses `java` from `PATH` or the `OPENAUGI_JAVA25` environment variable (pointing to Java 25's `bin/java`).
+- The client runs on Java 8. The voice bridge checks `OPENAUGI_JAVA25`, installer-managed Java locations, `JAVA_HOME`, and `PATH` for Java 25 or newer. In Prism, you can set `OPENAUGI_JAVA25` in the instance's Environment Variables to the full path of the Java 25 executable (`bin/java.exe` on Windows).
 
 <details>
 <summary>Original OpenAugustus Build &amp; Run Commands</summary>
