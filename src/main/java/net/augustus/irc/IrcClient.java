@@ -49,6 +49,8 @@ public final class IrcClient {
     private static final String ROOM = "#openaugi";
     private static final String RANK_SERVICE = "RankServ";
     private static final Pattern DEVICE_CODE = Pattern.compile("[a-f0-9]{64}");
+    private static final Pattern RANK_NAME = Pattern.compile("(?:[A-Za-z_][A-Za-z0-9_]{0,27}|[0-9][A-Za-z0-9_]{0,15})");
+    public static final String RANK_USAGE = "--rank <player|device-code> <owner|admin|mod|vip|none> | --ranks";
     private static final int MAX_FRAME = 8192;
     private static final int MAX_MESSAGE_BYTES = 380;
     private static final long INITIAL_RETRY_NANOS = TimeUnit.SECONDS.toNanos(5);
@@ -101,11 +103,10 @@ public final class IrcClient {
         dispatch(username, gameDirectory, ROOM, text, true);
     }
 
-    public void setRank(String username, String code, String role, Path gameDirectory) {
-        String normalizedCode = code == null ? "" : code.trim().toLowerCase(Locale.ROOT);
-        String command = rankCommand(normalizedCode, role);
+    public void setRank(String username, String target, String role, Path gameDirectory) {
+        String command = rankCommand(target, role);
         if (command == null) {
-            chat.accept("Usage: .irc --rank <64-hex-device-code> <owner|admin|mod|vip|none> | .irc --ranks");
+            chat.accept("Usage: .irc " + RANK_USAGE);
             return;
         }
         if (!IrcDevice.exists(gameDirectory)) {
@@ -123,21 +124,29 @@ public final class IrcClient {
         dispatch(username, gameDirectory, RANK_SERVICE, "LIST", false);
     }
 
-    private static String rankCommand(String code, String role) {
-        if (!DEVICE_CODE.matcher(code).matches() || role == null) {
+    private static String rankCommand(String target, String role) {
+        if (target == null || role == null) {
             return null;
         }
-        switch (role.trim().toLowerCase(Locale.ROOT)) {
+        target = target.trim();
+        String code = target.toLowerCase(Locale.ROOT);
+        if (DEVICE_CODE.matcher(code).matches()) {
+            target = code;
+        } else if (!RANK_NAME.matcher(target).matches()) {
+            return null;
+        }
+        String normalizedRole = role.trim().toLowerCase(Locale.ROOT);
+        switch (normalizedRole) {
             case "owner":
             case "admin":
             case "mod":
             case "vip":
-                return "SET " + code + " " + role.trim().toLowerCase(Locale.ROOT);
+                return "SET " + target + " " + normalizedRole;
             case "none":
             case "remove":
             case "clear":
             case "off":
-                return "REMOVE " + code;
+                return "REMOVE " + target;
             default:
                 return null;
         }
@@ -291,6 +300,7 @@ public final class IrcClient {
         private boolean authenticating;
         private boolean authenticationChallengeSeen;
         private boolean capabilitiesFinished;
+        private boolean registered;
         private volatile boolean joined;
         private volatile boolean reportFailure;
         private boolean ended;
@@ -437,17 +447,33 @@ public final class IrcClient {
                     }
                     break;
                 case "001":
+                    registered = true;
                     if (parts.length > 1) {
+                        String requestedNick = nick;
                         nick = parts[1];
+                        if (!nick.equalsIgnoreCase(requestedNick)) {
+                            write(channel, "NICK " + requestedNick);
+                        }
                     }
                     write(channel, "JOIN " + ROOM);
                     break;
                 case "433":
+                    if (registered) {
+                        break;
+                    }
                     if (++nickRetries > 3) {
                         fail(context, "Could not choose an IRC nickname.");
                     } else {
                         nick = baseNick + "_" + ThreadLocalRandom.current().nextInt(1000, 10000);
                         write(channel, "NICK " + nick);
+                    }
+                    break;
+                case "NICK":
+                    if (sender.equalsIgnoreCase(nick)) {
+                        String updatedNick = parts.length > 1 ? parts[1] : trailing;
+                        if (!updatedNick.isEmpty()) {
+                            nick = updatedNick;
+                        }
                     }
                     break;
                 case "JOIN":
@@ -549,10 +575,10 @@ public final class IrcClient {
                 return "";
             }
             switch (match.group(2)) {
-                case "o": return EnumChatFormatting.GOLD + "[Owner] " + EnumChatFormatting.GRAY;
-                case "a": return EnumChatFormatting.RED + "[Admin] " + EnumChatFormatting.GRAY;
-                case "m": return EnumChatFormatting.AQUA + "[Mod] " + EnumChatFormatting.GRAY;
-                case "v": return EnumChatFormatting.GREEN + "[VIP] " + EnumChatFormatting.GRAY;
+                case "o": return EnumChatFormatting.DARK_RED + "[Owner] " + EnumChatFormatting.GRAY;
+                case "a": return EnumChatFormatting.DARK_RED + "[Admin] " + EnumChatFormatting.GRAY;
+                case "m": return EnumChatFormatting.RED + "[Mod] " + EnumChatFormatting.GRAY;
+                case "v": return EnumChatFormatting.DARK_PURPLE + "[VIP] " + EnumChatFormatting.GRAY;
                 default: return "";
             }
         }

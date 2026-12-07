@@ -16,12 +16,13 @@ services:
     environment:
       ERGO__NETWORK__NAME: OpenAugi
       ERGO__SERVER__NAME: irc.davexoxo.icu
-      ERGO__SERVER__LISTENERS: '{":8067": {websocket: true}}'
+      ERGO__SERVER__LISTENERS: '{":8067": {websocket: true}, ":6667": {}}'
       ERGO__SERVER__ENFORCE_UTF8: "true"
       ERGO__SERVER__IP_LIMITS: '{count: true, max-concurrent-connections: 120, throttle: true, window: 10m, max-connections-per-window: 240, cidr-len-ipv4: 32, cidr-len-ipv6: 64, exempted: ["localhost"]}'
       ERGO__HISTORY__ENABLED: "false"
       ERGO__ACCOUNTS__REGISTRATION__ENABLED: "false"
       ERGO__ACCOUNTS__NICK_RESERVATION__FORCE_NICK_EQUALS_ACCOUNT: "false"
+      ERGO__ACCOUNTS__MULTICLIENT__ALWAYS_ON: "disabled"
       ERGO__ACCOUNTS__AUTH_SCRIPT: '{"enabled":true,"command":"","socket":"/openaugi-auth/rank.sock","timeout":"5s","max-concurrency":32,"autocreate":true}'
     expose:
       - "8067"
@@ -49,6 +50,7 @@ services:
       - -c
       - |
         import base64
+        from dataclasses import dataclass
         import hashlib
         import hmac
         import json
@@ -65,7 +67,20 @@ services:
         ROLES = {"owner": "o", "admin": "a", "mod": "m", "vip": "v"}
         ROLE_TITLES = {"owner": "Owner", "admin": "Admin", "mod": "Mod", "vip": "VIP"}
         CODE_RE = re.compile(r"^[a-f0-9]{64}$")
+        NICK_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,27}")
+        NUMERIC_NAME_RE = re.compile(r"[0-9][A-Za-z0-9_]{0,15}")
         PASSWORD_RE = re.compile(r"^[A-Za-z0-9_-]{43}$")
+        RANK_USAGE = "Usage: SET <player|device-code> <owner|admin|mod|vip> | REMOVE <player|device-code> | LIST"
+
+        @dataclass
+        class RankLookup:
+            actor_account: str
+            sender: str
+            nick: str
+            verb: str
+            args: list[str]
+            expires_at: float
+            target_account: str = ""
 
         env_ranks = json.loads(os.environ.get("OPENAUGI_IRC_RANKS") or "{}")
         if not isinstance(env_ranks, dict) or any(
@@ -96,6 +111,16 @@ services:
                         """
                     )
                     db.execute("CREATE INDEX IF NOT EXISTS idx_ranks_prefix16 ON ranks(substr(device_code, 1, 16))")
+                    db.execute(
+                        """
+                        CREATE TABLE IF NOT EXISTS irc_devices (
+                            device_code TEXT PRIMARY KEY CHECK(length(device_code) = 64)
+                        )
+                        """
+                    )
+                    db.execute(
+                        "CREATE INDEX IF NOT EXISTS idx_irc_devices_prefix16 ON irc_devices(substr(device_code, 1, 16))"
+                    )
                     db.execute(
                         """
                         CREATE TABLE IF NOT EXISTS rank_audit (
@@ -137,21 +162,31 @@ services:
                 return row[0] if row else None
 
         def is_owner_account(account, namespace):
-            match = re.fullmatch(rf"oa{namespace}o([a-f0-9]{{16}})", account or "")
-            if not match:
+            if not (account or "").startswith("oa" + namespace + "o"):
                 return False
+            code = device_for_account(account, namespace)
+            return code is not None and lookup_role(code) == "owner"
+
+        def device_for_account(account, namespace):
+            match = re.fullmatch(rf"oa{namespace}[oamvu]([a-f0-9]{{16}})", account or "")
+            if not match:
+                return None
             prefix = match.group(1)
             with db_lock:
                 rows = db.execute(
-                    "SELECT role FROM ranks WHERE substr(device_code, 1, 16) = ?",
-                    (prefix,),
+                    """
+                    SELECT device_code FROM irc_devices WHERE substr(device_code, 1, 16) = ?
+                    UNION
+                    SELECT device_code FROM ranks WHERE substr(device_code, 1, 16) = ?
+                    """,
+                    (prefix, prefix),
                 ).fetchall()
-            return len(rows) == 1 and rows[0][0] == "owner"
+            return rows[0][0] if len(rows) == 1 else None
 
-        def apply_rank_command(actor_account, text):
+        def apply_rank_command(actor_account, text, target_label=None):
             tokens = text.strip().split()
             if not tokens:
-                return ["Usage: SET <device-code> <owner|admin|mod|vip> | REMOVE <device-code> | LIST"]
+                return [RANK_USAGE]
             verb = tokens[0].upper()
             if verb == "LIST" and len(tokens) == 1:
                 with db_lock:
@@ -173,11 +208,14 @@ services:
                 code = tokens[1].lower()
                 role = tokens[2].lower()
                 if not CODE_RE.fullmatch(code) or role not in ROLES:
-                    return ["Usage: SET <64-hex-device-code> <owner|admin|mod|vip>"]
+                    return [RANK_USAGE]
+                target_label = target_label or (code[:12] + "...")
                 now = int(time.time())
                 with db_lock:
                     existing = db.execute("SELECT role, source FROM ranks WHERE device_code = ?", (code,)).fetchone()
-                    if existing and existing[1] == "env" and existing[0] != role:
+                    if existing and existing[0] == role:
+                        return [f"{target_label} already has the {ROLE_TITLES[role]} rank."]
+                    if existing and existing[1] == "env":
                         return ["That device rank is managed by Coolify OPENAUGI_IRC_RANKS."]
                     old_role = existing[0] if existing else None
                     with db:
@@ -197,16 +235,17 @@ services:
                             "INSERT INTO rank_audit (target_code, old_role, new_role, actor_account, created_at) VALUES (?, ?, ?, ?, ?)",
                             (code, old_role, role, actor_account, now),
                         )
-                return [f"Assigned {ROLE_TITLES[role]} to {code[:12]}... (takes effect on their next reconnect)."]
+                return [f"Assigned {ROLE_TITLES[role]} to {target_label} (takes effect on their next reconnect)."]
             if verb == "REMOVE" and len(tokens) == 2:
                 code = tokens[1].lower()
                 if not CODE_RE.fullmatch(code):
-                    return ["Usage: REMOVE <64-hex-device-code>"]
+                    return [RANK_USAGE]
+                target_label = target_label or (code[:12] + "...")
                 now = int(time.time())
                 with db_lock:
                     existing = db.execute("SELECT role, source FROM ranks WHERE device_code = ?", (code,)).fetchone()
                     if not existing:
-                        return [f"No rank assigned to {code[:12]}...."]
+                        return [f"No rank assigned to {target_label}"]
                     if existing[1] == "env":
                         return ["That device rank is managed by Coolify OPENAUGI_IRC_RANKS."]
                     with db:
@@ -215,8 +254,56 @@ services:
                             "INSERT INTO rank_audit (target_code, old_role, new_role, actor_account, created_at) VALUES (?, ?, 'none', ?, ?)",
                             (code, existing[0], actor_account, now),
                         )
-                return [f"Removed rank from {code[:12]}... (takes effect on their next reconnect)."]
-            return ["Usage: SET <device-code> <owner|admin|mod|vip> | REMOVE <device-code> | LIST"]
+                return [f"Removed rank from {target_label} (takes effect on their next reconnect)."]
+            return [RANK_USAGE]
+
+        def request_rank_command(namespace, pending, send, account, sender, text):
+            if not is_owner_account(account, namespace):
+                send(f"NOTICE {sender} :Only an IRC Owner can manage ranks.")
+                return
+            tokens = text.strip().split()
+            if len(tokens) >= 2:
+                verb = tokens[0].upper()
+                target = tokens[1]
+                valid_set = verb == "SET" and len(tokens) == 3 and tokens[2].lower() in ROLES
+                valid_remove = verb == "REMOVE" and len(tokens) == 2
+                if (valid_set or valid_remove) and not CODE_RE.fullmatch(target.lower()):
+                    nick = "Player" + target if NUMERIC_NAME_RE.fullmatch(target) else target
+                    if NICK_RE.fullmatch(nick):
+                        key = nick.lower()
+                        if key in pending or len(pending) >= 16:
+                            send(f"NOTICE {sender} :A rank lookup is already in progress. Try again shortly.")
+                            return
+                        pending[key] = RankLookup(account, sender, nick, verb, tokens[2:], time.monotonic() + 8)
+                        send(f"WHOIS {nick}")
+                        return
+            for reply in apply_rank_command(account, text):
+                send(f"NOTICE {sender} :{reply}")
+
+        def handle_whois_reply(namespace, pending, send, parts):
+            verb, _, nick = parts[:3]
+            lookup = pending.get(nick.lower())
+            if lookup is None:
+                return
+            if verb == "330":
+                if len(parts) == 4:
+                    lookup.target_account = parts[3]
+                return
+            # Keep each nickname reserved until the matching WHOIS completes or the socket closes.
+            del pending[nick.lower()]
+            if time.monotonic() > lookup.expires_at:
+                replies = ["IRC lookup timed out. Try again."]
+            elif not is_owner_account(lookup.actor_account, namespace):
+                replies = ["Only an IRC Owner can manage ranks."]
+            else:
+                code = device_for_account(lookup.target_account, namespace) if verb == "318" else None
+                if code is None:
+                    replies = [f"{lookup.nick} has no verified online device. Ask them to run .irc --device and reconnect, or use their device code."]
+                else:
+                    command = " ".join((lookup.verb, code, *lookup.args))
+                    replies = apply_rank_command(lookup.actor_account, command, lookup.nick)
+            for reply in replies:
+                send(f"NOTICE {lookup.sender} :{reply}")
 
         def verify(request, namespace, bot_secret):
             if not isinstance(request, dict):
@@ -230,10 +317,10 @@ services:
             if account != "openaugi-device" or not PASSWORD_RE.fullmatch(password):
                 return {"success": False}
             code = hashlib.sha256(password.encode("ascii")).hexdigest()
+            with db_lock, db:
+                db.execute("INSERT OR IGNORE INTO irc_devices(device_code) VALUES (?)", (code,))
             role = lookup_role(code)
-            if role is None:
-                return {"success": False}
-            return {"success": True, "accountName": "oa" + namespace + ROLES[role] + code[:16]}
+            return {"success": True, "accountName": "oa" + namespace + ROLES.get(role, "u") + code[:16]}
 
         def ensure_secret(path, length_bytes):
             if not path.exists():
@@ -274,7 +361,7 @@ services:
                 sock = None
                 try:
                     sock = socket.create_connection(("irc", 6667), timeout=60)
-                    sock.settimeout(60)
+                    sock.settimeout(180)
                     f = sock.makefile("r", encoding="utf-8", errors="replace")
 
                     def send(msg):
@@ -284,12 +371,11 @@ services:
                     send("NICK RankServ")
                     send("USER rankserv 0 * :OpenAugi Rank Service")
                     cap_done = False
+                    authenticated = False
+                    registered = False
+                    pending = {}
                     while True:
-                        try:
-                            raw = f.readline()
-                        except TimeoutError:
-                            send("PING :keepalive")
-                            continue
+                        raw = f.readline()
                         if not raw:
                             break
                         line = raw.rstrip("\r\n")
@@ -310,15 +396,20 @@ services:
                         elif cmd == "AUTHENTICATE" and len(parts) > 1 and parts[1] == "+":
                             payload = base64.b64encode(("\x00RankServ\x00" + bot_secret).encode("ascii")).decode("ascii")
                             send("AUTHENTICATE " + payload)
-                        elif cmd in ("903", "904", "905", "906"):
+                        elif cmd == "903":
+                            authenticated = True
                             cap_done = True
                             send("CAP END")
-                        elif cmd == "PRIVMSG" and len(parts) > 1 and parts[1].lower() == "rankserv" and sender:
-                            if not is_owner_account(account, namespace):
-                                send(f"NOTICE {sender} :Only an IRC Owner can manage ranks.")
-                            else:
-                                for reply in apply_rank_command(account, trailing):
-                                    send(f"NOTICE {sender} :{reply}")
+                        elif cmd in ("904", "905", "906", "907"):
+                            break
+                        elif cmd == "001":
+                            registered = authenticated and len(parts) >= 2 and parts[1].lower() == "rankserv"
+                            if not registered:
+                                break
+                        elif registered and cmd == "PRIVMSG" and len(parts) > 1 and parts[1].lower() == "rankserv" and sender:
+                            request_rank_command(namespace, pending, send, account, sender, trailing)
+                        elif registered and cmd in ("330", "318", "401") and len(parts) >= 3 and parts[1].lower() == "rankserv":
+                            handle_whois_reply(namespace, pending, send, parts)
                 except OSError:
                     pass
                 finally:

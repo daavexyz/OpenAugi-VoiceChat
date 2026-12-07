@@ -26,7 +26,7 @@ public final class IrcCommand extends Command {
 
     @Override
     public void helpMessage() {
-        sendChat(getCommand() + " <message> | --device | --rank <code|list> [role] | --ranks | --disconnect");
+        sendChat(getCommand() + " <message> | --device | " + IrcClient.RANK_USAGE + " | --disconnect");
     }
 
     @Override
@@ -42,7 +42,7 @@ public final class IrcCommand extends Command {
                     mc.addScheduledTask(() -> {
                         GuiScreen.setClipboardString(code);
                         ChatUtil.sendPrefixedChat("IRC", "Device code: " + code);
-                        ChatUtil.sendPrefixedChat("IRC", "Give this code to an IRC admin, then reconnect after your rank is assigned.");
+                        ChatUtil.sendPrefixedChat("IRC", "Reconnect to register your device. An IRC Owner can assign your rank by your IRC name or this code.");
                     });
                 } catch (IOException | IllegalArgumentException ex) {
                     ChatUtil.sendPrefixedChat("IRC", "Could not read or create the IRC device key.");
@@ -64,7 +64,7 @@ public final class IrcCommand extends Command {
             } else if (tokens.length == 3) {
                 client.setRank(mc.getSession().getUsername(), tokens[1], tokens[2], mc.mcDataDir.toPath());
             } else {
-                ChatUtil.sendPrefixedChat("IRC", "Usage: .irc --rank <device-code> <owner|admin|mod|vip|none> | .irc --ranks");
+                ChatUtil.sendPrefixedChat("IRC", "Usage: " + getCommand() + " " + IrcClient.RANK_USAGE);
             }
         } else if (mc.getSession() != null) {
             client.send(mc.getSession().getUsername(), message, mc.mcDataDir.toPath());
