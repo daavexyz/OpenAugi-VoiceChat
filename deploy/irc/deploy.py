@@ -87,7 +87,8 @@ def deploy(config):
             "instant_deploy": True,
         })
     else:
-        if service.get("description") != DESCRIPTION or service.get("server_id") != server.get("id"):
+        service_server_uuid = service.get("destination", {}).get("server", {}).get("uuid")
+        if service.get("description") != DESCRIPTION or (service_server_uuid and service_server_uuid != uuid(server)):
             raise ValueError("An existing service has the same name but does not match the OpenAugi deployment")
         status = service.get("status", "")
         if not status.startswith("running"):
