@@ -70,9 +70,9 @@ bash install-prism.sh --jar ./OpenAugustus.jar --prism-root ~/.local/share/Prism
 ```powershell
 irm https://raw.githubusercontent.com/daavexyz/OpenAugi-VoiceChat/main/install-prism.ps1 | iex
 ```
-Update an existing instance:
+Close Prism Launcher, then paste the full command below into PowerShell to update an existing instance. Include `-Update` on the same line as the installer command.
 ```powershell
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/daavexyz/OpenAugi-VoiceChat/main/install-prism.ps1))) -Update
+& ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/daavexyz/OpenAugi-VoiceChat/main/install-prism.ps1' -UseBasicParsing))) -Update
 ```
 
 ---

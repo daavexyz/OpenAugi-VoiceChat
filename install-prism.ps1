@@ -9,6 +9,7 @@ $ErrorActionPreference = "Stop"
 $Repo = "daavexyz/OpenAugi-VoiceChat"
 $ProfileId = "OpenAugi-1.8.9-VoiceChat"
 $ProfileName = "OpenAugi 1.8.9 VoiceChat"
+$InstallerUrl = "https://raw.githubusercontent.com/$Repo/main/install-prism.ps1"
 $ReleaseUrl = "https://github.com/$Repo/releases/latest/download/OpenAugustus.jar"
 
 function Write-Info([string]$Message) {
@@ -83,6 +84,27 @@ if (-not (Test-Path $PrismRoot)) {
 }
 Write-Info "PrismLauncher-Verzeichnis: $PrismRoot"
 
+$instancesDir = Join-Path $PrismRoot "instances"
+$profileDir = Join-Path $instancesDir $ProfileId
+if ((Test-Path -LiteralPath $profileDir) -and (-not $Update)) {
+    if ($PSCommandPath) {
+        $scriptPath = $PSCommandPath.Replace("'", "''")
+        $updateCommand = "& '$scriptPath' -Update"
+    } else {
+        $updateCommand = "& ([scriptblock]::Create((irm '$InstallerUrl' -UseBasicParsing))) -Update"
+    }
+    if ($JarPath) {
+        $updateCommand += " -JarPath '" + $JarPath.Replace("'", "''") + "'"
+    }
+    if ($PSBoundParameters.ContainsKey("PrismRoot")) {
+        $updateCommand += " -PrismRoot '" + $PrismRoot.Replace("'", "''") + "'"
+    }
+    Write-Info "Die Instanz existiert bereits: $profileDir"
+    Write-Info "Zum Aktualisieren diese ganze Zeile in PowerShell ausfuehren:"
+    Write-Host $updateCommand
+    throw "Installation abgebrochen, weil bereits eine Instanz vorhanden ist."
+}
+
 $tempDir = [System.IO.Path]::GetTempPath()
 $tmpJar = $null
 try {
@@ -114,13 +136,6 @@ try {
     if (-not $java25) { $java25 = Install-Temurin 25 (Join-Path $PrismRoot "openaugi-jdk25") }
     Write-Info "Java 25: $java25"
 
-    $instancesDir = Join-Path $PrismRoot "instances"
-    New-Item -ItemType Directory -Path $instancesDir -Force | Out-Null
-    $profileDir = Join-Path $instancesDir $ProfileId
-    if ((Test-Path $profileDir) -and (-not $Update)) {
-        throw "Instanz existiert bereits: $profileDir (nutze -Update zum Aktualisieren)"
-    }
-
     $metaPath = Join-Path $PrismRoot "meta\net.minecraft\1.8.9.json"
     if (Test-Path $metaPath) {
         $minecraft = Get-Content $metaPath -Raw | ConvertFrom-Json
@@ -142,6 +157,10 @@ try {
     $patchesDir = Join-Path $profileDir "patches"
     $libsDir = Join-Path $profileDir "libraries"
     $mcDir = Join-Path $profileDir "minecraft"
+    if (-not $Update) {
+        New-Item -ItemType Directory -Path $instancesDir -Force | Out-Null
+        New-Item -ItemType Directory -Path $profileDir | Out-Null
+    }
     New-Item -ItemType Directory -Path $patchesDir, $libsDir, $mcDir -Force | Out-Null
 
     $pack | ConvertTo-Json -Depth 10 | Set-Content (Join-Path $profileDir "mmc-pack.json") -Encoding UTF8
