@@ -11,7 +11,9 @@ services:
       - -ec
       - |
         namespace=$$(cat /openaugi-auth/namespace)
+        oper_hash=$$(/ircd-bin/ergo genpasswd --quiet < /openaugi-auth/moderation.secret)
         export ERGO__SERVER__ADDITIONAL_ISUPPORT="{OPENAUGIRANKS: \"$$namespace\"}"
+        export ERGO__OPERS__OPENAUGIMOD__PASSWORD="\"$$oper_hash\""
         exec /ircd-bin/run.sh
     environment:
       ERGO__NETWORK__NAME: OpenAugi
@@ -24,6 +26,9 @@ services:
       ERGO__ACCOUNTS__NICK_RESERVATION__FORCE_NICK_EQUALS_ACCOUNT: "false"
       ERGO__ACCOUNTS__MULTICLIENT__ALWAYS_ON: "disabled"
       ERGO__ACCOUNTS__AUTH_SCRIPT: '{"enabled":true,"command":"","socket":"/openaugi-auth/rank.sock","timeout":"5s","max-concurrency":32,"autocreate":true}'
+      ERGO__OPER_CLASSES__OPENAUGIMOD__CAPABILITIES: '["samode", "nofakelag"]'
+      ERGO__OPERS__OPENAUGIMOD__CLASS: openaugimod
+      ERGO__OPERS__OPENAUGIMOD__HIDDEN: "true"
     expose:
       - "8067"
     volumes:
@@ -50,7 +55,7 @@ services:
       - -c
       - |
         import base64
-        from dataclasses import dataclass
+        from dataclasses import dataclass, field
         import hashlib
         import hmac
         import json
@@ -66,11 +71,16 @@ services:
 
         ROLES = {"owner": "o", "admin": "a", "mod": "m", "vip": "v"}
         ROLE_TITLES = {"owner": "Owner", "admin": "Admin", "mod": "Mod", "vip": "VIP"}
+        ROLE_LEVELS = {None: 0, "vip": 1, "mod": 2, "admin": 3, "owner": 4}
+        ROOM = "#openaugi"
+        WHO_TOKEN = "210"
+        SERVICE_NAME = "RankServ"
         CODE_RE = re.compile(r"^[a-f0-9]{64}$")
         NICK_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,27}")
         NUMERIC_NAME_RE = re.compile(r"[0-9][A-Za-z0-9_]{0,15}")
         PASSWORD_RE = re.compile(r"^[A-Za-z0-9_-]{43}$")
         RANK_USAGE = "Usage: SET <player|device-code> <owner|admin|mod|vip> | REMOVE <player|device-code> | LIST"
+        MODERATION_USAGE = "Usage: ONLINE | MUTE <nick> | UNMUTE <nick> | ANNOUNCE <message>"
 
         @dataclass
         class RankLookup:
@@ -81,6 +91,21 @@ services:
             args: list[str]
             expires_at: float
             target_account: str = ""
+
+        @dataclass
+        class RoomQuery:
+            sender: str
+            account: str
+            verb: str
+            target: str
+            members: dict = field(default_factory=dict)
+
+        @dataclass
+        class MuteChange:
+            sender: str
+            nick: str
+            mute: bool
+            found: bool = False
 
         env_ranks = json.loads(os.environ.get("OPENAUGI_IRC_RANKS") or "{}")
         if not isinstance(env_ranks, dict) or any(
@@ -322,6 +347,138 @@ services:
             role = lookup_role(code)
             return {"success": True, "accountName": "oa" + namespace + ROLES.get(role, "u") + code[:16]}
 
+        def account_role(account, namespace):
+            code = device_for_account(account, namespace)
+            return lookup_role(code) if code is not None else None
+
+        def moderator_role(account, namespace):
+            role = account_role(account, namespace)
+            return role if role and account.startswith("oa" + namespace + ROLES[role]) else None
+
+        class RoomService:
+            def __init__(self, namespace, send):
+                self.namespace = namespace
+                self.send = send
+                self.joined = False
+                self.oper = False
+                self.query = None
+                self.mute_change = None
+                self.reply_marker = None
+
+            def notice(self, nick, text):
+                self.send(f"NOTICE {nick} :{text}")
+
+            def request(self, account, sender, verb, argument):
+                if verb != "ONLINE":
+                    minimum = "admin" if verb == "ANNOUNCE" else "mod"
+                    if ROLE_LEVELS[moderator_role(account, self.namespace)] < ROLE_LEVELS[minimum]:
+                        self.notice(sender, f"This command requires IRC {ROLE_TITLES[minimum]} or higher.")
+                        return
+                if not self.joined or verb in ("MUTE", "UNMUTE") and not self.oper:
+                    self.notice(sender, "IRC room service is currently unavailable.")
+                    return
+
+                if verb == "ANNOUNCE":
+                    if not argument or len(argument.encode("utf-8")) > 380 or any(
+                        ord(c) < 32 or 127 <= ord(c) <= 159 or c == "§" for c in argument
+                    ):
+                        self.notice(sender, "Enter an announcement of up to 380 UTF-8 bytes.")
+                        return
+                    self.send(f"PRIVMSG {ROOM} :[Announcement] {argument}")
+                    return
+
+                if NUMERIC_NAME_RE.fullmatch(argument):
+                    argument = "Player" + argument
+                if (verb == "ONLINE" and argument) or (verb != "ONLINE" and not NICK_RE.fullmatch(argument)):
+                    self.notice(sender, MODERATION_USAGE)
+                    return
+                if self.query is not None or self.mute_change is not None:
+                    self.notice(sender, "An IRC room request is in progress. Try again shortly.")
+                    return
+                if verb == "UNMUTE":
+                    self.change_mute(sender, argument, False)
+                else:
+                    self.query = RoomQuery(sender, account, verb, argument)
+                    self.send(f"WHO {ROOM} %tnfar,{WHO_TOKEN}")
+                    self.mark_reply_end()
+
+            def complete_query(self):
+                query = self.query
+                self.query = None
+                if query.verb == "ONLINE":
+                    names = sorted(
+                        (nick for nick, _, _, realname in query.members.values() if realname == "OpenAugi IRC"),
+                        key=str.casefold,
+                    )
+                    self.notice(query.sender, f"OpenAugi online ({len(names)}):")
+                    for index in range(0, len(names), 8):
+                        self.notice(query.sender, ", ".join(names[index:index + 8]))
+                    return
+
+                actor_role = moderator_role(query.account, self.namespace)
+                if ROLE_LEVELS[actor_role] < ROLE_LEVELS["mod"]:
+                    self.notice(query.sender, "This command requires IRC Mod or higher.")
+                    return
+                target = query.members.get(query.target.lower())
+                if target is None:
+                    self.notice(query.sender, f"{query.target} is not online in {ROOM}.")
+                    return
+                nick, flags, account, _ = target
+                target_role = account_role(account, self.namespace)
+                if any(flag in flags for flag in "~&@%+") or ROLE_LEVELS[target_role] >= ROLE_LEVELS[actor_role]:
+                    self.notice(query.sender, "You cannot mute that IRC user.")
+                    return
+                self.change_mute(query.sender, nick, True)
+
+            def change_mute(self, sender, nick, mute):
+                self.mute_change = MuteChange(sender, nick, mute)
+                mode = "+b" if mute else "-b"
+                self.send(f"SAMODE {ROOM} {mode} m:{nick}!*@*")
+                self.send(f"SAMODE {ROOM} b")
+                self.mark_reply_end()
+
+            def mark_reply_end(self):
+                # The server processes commands in order. A PONG bounds the preceding IRC replies.
+                self.reply_marker = "openaugi-" + secrets.token_hex(8)
+                self.send(f"PING :{self.reply_marker}")
+
+            def handle(self, sender, parts, trailing):
+                cmd = parts[0]
+                if cmd == "381" and len(parts) >= 2 and parts[1].lower() == SERVICE_NAME.lower():
+                    self.oper = True
+                elif cmd == "JOIN" and sender.lower() == SERVICE_NAME.lower() and (
+                    parts[1] if len(parts) > 1 else trailing
+                ).lower() == ROOM:
+                    self.joined = True
+                    if self.oper:
+                        self.send(f"SAMODE {ROOM} +o {SERVICE_NAME}")
+                        self.send(f"PRIVMSG ChanServ :REGISTER {ROOM}")
+                elif cmd == "354" and self.query is not None and len(parts) == 6 and parts[2] == WHO_TOKEN:
+                    nick, flags, account = parts[3:]
+                    if NICK_RE.fullmatch(nick):
+                        self.query.members[nick.lower()] = nick, flags, account, trailing
+                elif cmd == "315" and self.query is not None and len(parts) >= 3 and parts[2].lower() == ROOM:
+                    self.complete_query()
+                elif cmd in ("367", "368") and self.mute_change is not None and len(parts) >= 3 and parts[2].lower() == ROOM:
+                    change = self.mute_change
+                    mask = f"m:{change.nick.lower()}!*@*"
+                    if cmd == "367" and len(parts) >= 4 and parts[3].lower() == mask:
+                        change.found = True
+                    elif cmd == "368":
+                        self.mute_change = None
+                        if change.found == change.mute:
+                            action = "Muted" if change.mute else "Unmuted"
+                            self.notice(change.sender, f"{action} {change.nick} in {ROOM}.")
+                            if change.mute:
+                                self.notice(change.nick, f"You have been muted in {ROOM}.")
+                        else:
+                            self.notice(change.sender, f"Could not change the mute for {change.nick}.")
+                elif cmd == "PONG" and (trailing or parts[-1]) == self.reply_marker:
+                    pending = self.query or self.mute_change
+                    if pending is not None:
+                        self.notice(pending.sender, "The IRC server did not confirm the room request. Try again.")
+                    self.query = self.mute_change = self.reply_marker = None
+
         def ensure_secret(path, length_bytes):
             if not path.exists():
                 temp = path.with_suffix(".new")
@@ -356,7 +513,7 @@ services:
                 trailing = line[trailing_idx + 2:]
             return account, sender, parts, trailing
 
-        def run_rank_bot(namespace, bot_secret):
+        def run_rank_bot(namespace, bot_secret, moderation_secret):
             while True:
                 sock = None
                 try:
@@ -374,6 +531,7 @@ services:
                     authenticated = False
                     registered = False
                     pending = {}
+                    room_service = RoomService(namespace, send)
                     while True:
                         raw = f.readline()
                         if not raw:
@@ -406,10 +564,19 @@ services:
                             registered = authenticated and len(parts) >= 2 and parts[1].lower() == "rankserv"
                             if not registered:
                                 break
+                            send(f"OPER openaugimod {moderation_secret}")
+                            send(f"JOIN {ROOM}")
                         elif registered and cmd == "PRIVMSG" and len(parts) > 1 and parts[1].lower() == "rankserv" and sender:
-                            request_rank_command(namespace, pending, send, account, sender, trailing)
+                            command = trailing.strip().split(maxsplit=1)
+                            verb = command[0].upper() if command else ""
+                            if verb in ("ONLINE", "MUTE", "UNMUTE", "ANNOUNCE"):
+                                room_service.request(account, sender, verb, command[1] if len(command) > 1 else "")
+                            else:
+                                request_rank_command(namespace, pending, send, account, sender, trailing)
                         elif registered and cmd in ("330", "318", "401") and len(parts) >= 3 and parts[1].lower() == "rankserv":
                             handle_whois_reply(namespace, pending, send, parts)
+                        elif registered:
+                            room_service.handle(sender, parts, trailing)
                 except OSError:
                     pass
                 finally:
@@ -444,8 +611,9 @@ services:
             if not re.fullmatch(r"[a-f0-9]{12}", namespace):
                 raise SystemExit("Invalid IRC rank namespace")
             bot_secret = ensure_secret(directory / "bot.secret", 24)
+            moderation_secret = ensure_secret(directory / "moderation.secret", 32)
             init_db()
-            threading.Thread(target=run_rank_bot, args=(namespace, bot_secret), daemon=True).start()
+            threading.Thread(target=run_rank_bot, args=(namespace, bot_secret, moderation_secret), daemon=True).start()
             sock_path = directory / "rank.sock"
             sock_path.unlink(missing_ok=True)
             with ThreadingUnixServer(str(sock_path), Auth) as service:

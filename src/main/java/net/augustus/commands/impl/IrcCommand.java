@@ -27,6 +27,7 @@ public final class IrcCommand extends Command {
     @Override
     public void helpMessage() {
         sendChat(getCommand() + " <message> | --device | " + IrcClient.RANK_USAGE + " | --disconnect");
+        sendChat(getCommand() + " " + IrcClient.MODERATION_USAGE);
     }
 
     @Override
@@ -67,7 +68,11 @@ public final class IrcCommand extends Command {
                 ChatUtil.sendPrefixedChat("IRC", "Usage: " + getCommand() + " " + IrcClient.RANK_USAGE);
             }
         } else if (mc.getSession() != null) {
-            client.send(mc.getSession().getUsername(), message, mc.mcDataDir.toPath());
+            String username = mc.getSession().getUsername();
+            Path gameDirectory = mc.mcDataDir.toPath();
+            if (!client.sendModerationCommand(username, message, gameDirectory)) {
+                client.send(username, message, gameDirectory);
+            }
         }
     }
 

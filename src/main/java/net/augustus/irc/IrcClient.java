@@ -34,6 +34,7 @@ import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.Arrays;
 import java.util.Base64;
+import java.util.List;
 import java.util.Locale;
 import java.util.Queue;
 import java.util.concurrent.CompletableFuture;
@@ -48,9 +49,11 @@ public final class IrcClient {
     private static final String DEFAULT_URL = "wss://irc.davexoxo.icu/webirc";
     private static final String ROOM = "#openaugi";
     private static final String RANK_SERVICE = "RankServ";
+    private static final String ANNOUNCEMENT_PREFIX = "[Announcement] ";
     private static final Pattern DEVICE_CODE = Pattern.compile("[a-f0-9]{64}");
     private static final Pattern RANK_NAME = Pattern.compile("(?:[A-Za-z_][A-Za-z0-9_]{0,27}|[0-9][A-Za-z0-9_]{0,15})");
     public static final String RANK_USAGE = "--rank <player|device-code> <owner|admin|mod|vip|none> | --ranks";
+    public static final String MODERATION_USAGE = "--online | --mute <nick> | --unmute <nick> | --announce <message>";
     private static final int MAX_FRAME = 8192;
     private static final int MAX_MESSAGE_BYTES = 380;
     private static final long INITIAL_RETRY_NANOS = TimeUnit.SECONDS.toNanos(5);
@@ -122,6 +125,38 @@ public final class IrcClient {
             return;
         }
         dispatch(username, gameDirectory, RANK_SERVICE, "LIST", false);
+    }
+
+    public boolean sendModerationCommand(String username, String message, Path gameDirectory) {
+        String[] parts = message.split("\\s+", 2);
+        String option = parts[0].toLowerCase(Locale.ROOT);
+        String argument = parts.length == 2 ? parts[1] : "";
+        String request;
+        switch (option) {
+            case "--online":
+                request = argument.isEmpty() ? "ONLINE" : null;
+                break;
+            case "--mute":
+            case "--unmute":
+                request = RANK_NAME.matcher(argument).matches()
+                        ? option.substring(2).toUpperCase(Locale.ROOT) + " " + argument : null;
+                break;
+            case "--announce":
+                String announcement = plainText(argument).trim();
+                request = !announcement.isEmpty() && announcement.getBytes(StandardCharsets.UTF_8).length <= MAX_MESSAGE_BYTES
+                        ? "ANNOUNCE " + announcement : null;
+                break;
+            default:
+                return false;
+        }
+        if (request == null) {
+            chat.accept("Usage: .irc " + MODERATION_USAGE);
+        } else if (!"--online".equals(option) && !IrcDevice.exists(gameDirectory)) {
+            chat.accept("Run .irc --device first so your device key can be verified.");
+        } else {
+            dispatch(username, gameDirectory, RANK_SERVICE, request, false);
+        }
+        return true;
     }
 
     private static String rankCommand(String target, String role) {
@@ -297,6 +332,8 @@ public final class IrcClient {
         private String ownAccount = "";
         private boolean offersAccountTag;
         private boolean offersSasl;
+        private boolean offersEchoMessage;
+        private boolean serverEcho;
         private boolean authenticating;
         private boolean authenticationChallengeSeen;
         private boolean capabilitiesFinished;
@@ -488,12 +525,16 @@ public final class IrcClient {
                     break;
                 case "PRIVMSG":
                     if (joined && parts.length > 1 && ROOM.equalsIgnoreCase(parts[1]) && !sender.isEmpty()) {
-                        chat.accept(rank(account) + plainText(sender) + ": " + plainText(trailing));
+                        if (isRankService(sender, account) && trailing.startsWith(ANNOUNCEMENT_PREFIX)) {
+                            chat.accept(EnumChatFormatting.GOLD + ANNOUNCEMENT_PREFIX + EnumChatFormatting.RESET
+                                    + plainText(trailing.substring(ANNOUNCEMENT_PREFIX.length())));
+                        } else {
+                            chat.accept(rank(account) + plainText(sender) + ": " + plainText(trailing));
+                        }
                     }
                     break;
                 case "NOTICE":
-                    if (parts.length > 1 && nick.equalsIgnoreCase(parts[1]) && RANK_SERVICE.equals(account)
-                            && RANK_SERVICE.equalsIgnoreCase(sender)) {
+                    if (parts.length > 1 && nick.equalsIgnoreCase(parts[1]) && isRankService(sender, account)) {
                         chat.accept(plainText(trailing));
                     }
                     break;
@@ -508,7 +549,7 @@ public final class IrcClient {
                     }
                     break;
                 case "404":
-                    chat.accept("The IRC server rejected the message.");
+                    chat.accept(trailing.isEmpty() ? "The IRC server rejected the message." : plainText(trailing));
                     break;
                 case "403":
                 case "405":
@@ -534,6 +575,7 @@ public final class IrcClient {
             if ("LS".equals(parts[2])) {
                 for (String capability : trailing.split(" ")) {
                     offersAccountTag |= "account-tag".equals(capability);
+                    offersEchoMessage |= "echo-message".equals(capability);
                     offersSasl |= "sasl".equals(capability) || capability.startsWith("sasl=")
                             && Arrays.asList(capability.substring(5).split(",")).contains("PLAIN");
                 }
@@ -541,6 +583,9 @@ public final class IrcClient {
                     return;
                 }
                 String request = offersAccountTag ? "account-tag" : "";
+                if (offersEchoMessage) {
+                    request = request.isEmpty() ? "echo-message" : request + " echo-message";
+                }
                 if (device != null && offersSasl) {
                     request = request.isEmpty() ? "sasl" : request + " sasl";
                 }
@@ -550,7 +595,9 @@ public final class IrcClient {
                     write(channel, "CAP REQ :" + request);
                 }
             } else if ("ACK".equals(parts[2])) {
-                if (device != null && Arrays.asList(trailing.split(" ")).contains("sasl")) {
+                List<String> acknowledged = Arrays.asList(trailing.split(" "));
+                serverEcho = acknowledged.contains("echo-message");
+                if (device != null && acknowledged.contains("sasl")) {
                     authenticating = true;
                     write(channel, "AUTHENTICATE PLAIN");
                 } else {
@@ -585,10 +632,14 @@ public final class IrcClient {
 
         private void sendMessage(Channel channel, String target, String message, boolean echo) {
             write(channel, "PRIVMSG " + target + " :" + message).addListener(result -> {
-                if (echo && result.isSuccess()) {
+                if (echo && !serverEcho && result.isSuccess()) {
                     chat.accept(rank(ownAccount) + nick + ": " + message);
                 }
             });
+        }
+
+        private static boolean isRankService(String sender, String account) {
+            return RANK_SERVICE.equalsIgnoreCase(account) && RANK_SERVICE.equalsIgnoreCase(sender);
         }
 
         private static ChannelFuture write(Channel channel, String line) {
