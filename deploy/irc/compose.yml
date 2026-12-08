@@ -368,12 +368,17 @@ services:
             def notice(self, nick, text):
                 self.send(f"NOTICE {nick} :{text}")
 
+            def authorized_role(self, account, sender, verb):
+                minimum = "mod" if verb in ("MUTE", "UNMUTE") else "admin"
+                role = moderator_role(account, self.namespace)
+                if ROLE_LEVELS[role] >= ROLE_LEVELS[minimum]:
+                    return role
+                self.notice(sender, f"This command requires IRC {ROLE_TITLES[minimum]} or higher.")
+                return None
+
             def request(self, account, sender, verb, argument):
-                if verb != "ONLINE":
-                    minimum = "admin" if verb == "ANNOUNCE" else "mod"
-                    if ROLE_LEVELS[moderator_role(account, self.namespace)] < ROLE_LEVELS[minimum]:
-                        self.notice(sender, f"This command requires IRC {ROLE_TITLES[minimum]} or higher.")
-                        return
+                if self.authorized_role(account, sender, verb) is None:
+                    return
                 if not self.joined or verb in ("MUTE", "UNMUTE") and not self.oper:
                     self.notice(sender, "IRC room service is currently unavailable.")
                     return
@@ -405,6 +410,10 @@ services:
             def complete_query(self):
                 query = self.query
                 self.query = None
+                actor_role = self.authorized_role(query.account, query.sender, query.verb)
+                if actor_role is None:
+                    return
+
                 if query.verb == "ONLINE":
                     names = sorted(
                         (nick for nick, _, _, realname in query.members.values() if realname == "OpenAugi IRC"),
@@ -415,10 +424,6 @@ services:
                         self.notice(query.sender, ", ".join(names[index:index + 8]))
                     return
 
-                actor_role = moderator_role(query.account, self.namespace)
-                if ROLE_LEVELS[actor_role] < ROLE_LEVELS["mod"]:
-                    self.notice(query.sender, "This command requires IRC Mod or higher.")
-                    return
                 target = query.members.get(query.target.lower())
                 if target is None:
                     self.notice(query.sender, f"{query.target} is not online in {ROOM}.")
