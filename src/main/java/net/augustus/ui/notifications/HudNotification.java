@@ -2,6 +2,8 @@ package net.augustus.ui.notifications;
 
 import net.augustus.Augustus;
 import net.augustus.render.RenderUtil;
+import net.augustus.ui.theme.LiquidGlass;
+import net.augustus.ui.theme.UiTheme;
 import net.augustus.modules.render.Notifications;
 import net.augustus.utils.TimeHelper;
 import net.augustus.utils.interfaces.MC;
@@ -35,12 +37,22 @@ public class HudNotification implements MC {
          selectedIndex < 2 ? f2 : (float)(sr.getScaledHeight() - 25) - f2,
          0.0F
       );
-      RenderUtil.drawRect(0, 0, this.width, 25, -2147483648);
+      boolean modern = UiTheme.isModern();
+      if (modern) {
+         LiquidGlass.panel(0, 0, this.width, NOTIFICATION_HEIGHT, 5, false);
+      } else {
+         RenderUtil.drawRect(0, 0, this.width, 25, -2147483648);
+      }
       if (this.stackCount <= 0) {
          int n2 = notifications.resolveNotificationColor(this, notifications.progressColorMode.getSelectedValue());
-         RenderUtil.drawRect(
-            0.0, 23.0, (double)((float)this.width / 100.0F * (float)this.elapsedTimer.getTime() * (100.0F / (float)this.getTotalDuration())), 25.0, n2
-         );
+         if (modern) {
+            float inset = Math.min(4.0F, this.width / 2.0F);
+            float progress = Math.min((float)this.elapsedTimer.getTime() / this.getTotalDuration(), 1.0F);
+            RenderUtil.drawRect(inset, 22.0F, inset + (this.width - 2 * inset) * progress, 23.0F, n2);
+         } else {
+            RenderUtil.drawRect(0.0, 23.0, (double)((float)this.width / 100.0F * (float)this.elapsedTimer.getTime()
+               * (100.0F / (float)this.getTotalDuration())), 25.0, n2);
+         }
       }
 
       FontRenderer fontRendererObj = mc.fontRendererObj;

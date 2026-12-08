@@ -6,6 +6,8 @@ import net.augustus.font.CustomFontUtil;
 import net.augustus.font.FontManager;
 import net.augustus.render.RenderUtil;
 import net.augustus.settings.BlurShadowSettings;
+import net.augustus.ui.theme.LiquidGlass;
+import net.augustus.ui.theme.UiTheme;
 import net.augustus.settings.property.BooleanProperty;
 import net.augustus.settings.property.IntegerProperty;
 import net.augustus.utils.audio.ClientSounds;
@@ -18,6 +20,7 @@ import net.augustus.modules.AbstractFeature;
 import net.augustus.modules.render.ClickGui;
 import net.augustus.utils.interfaces.MC;
 import net.minecraft.client.gui.ScaledResolution;
+import net.minecraft.util.MathHelper;
 import org.lwjgl.opengl.GL11;
 
 public class ClickGuiWindow extends AbstractFeature implements MC {
@@ -46,6 +49,7 @@ public class ClickGuiWindow extends AbstractFeature implements MC {
    private int dragStartWindowY;
    private final IntegerProperty y;
    public int cornerRadius;
+   private boolean glassBackdrop;
 
    public void setHeight(int n) {
       IntegerProperty height2 = this.height;
@@ -110,61 +114,117 @@ public class ClickGuiWindow extends AbstractFeature implements MC {
             }
          }
 
-         ClickGui clickGui = ClientManagers.moduleManager.clickGui;
+         boolean modern = UiTheme.isModern();
+         if (modern && !this.isFullScreen()) {
+            this.fitGlassWindow(sr);
+         }
          n -= this.getX();
          n2 -= this.getY();
          GL11.glTranslatef((float)this.getX(), (float)this.getY(), 0.0F);
-         BlurShadowManager.enableOneShotPass(ClientManagers.moduleManager.clickGui.clickGui.isBlurActive(), clickGui.clickGui.isShadowActive());
-         int colorInt = clickGui.backgroundColor.getColorInt((byte)0);
-         BlurShadowManager.submitRenderTask(false, shaderRenderPass -> this.renderBackgroundPass(colorInt, clickGui, shaderRenderPass));
-         int colorInt2 = clickGui.headerColor.getColorInt((byte)0);
-         if (!this.isFullScreen() && clickGui.backgroundColor.getAlpha() > 0) {
-            RenderUtil.drawResizeCornerTriangle((float)(this.getWidth() - 20), (float)(this.getHeight() - 20), (float)this.getWidth(), (float)this.getHeight(), this.isFullScreen() ? 0.0F : (float)this.cornerRadius, (byte)1, ColorUtil.applyAlphaMask(colorInt2, 80));
+         if (modern) {
+            this.drawGlassWindow(n, n2);
+         } else {
+            this.drawLegacyWindow(n, n2, ClientManagers.moduleManager.clickGui);
          }
-
-         int colorInt3 = clickGui.textColor.getColorInt((byte)0);
-         int n8 = RenderUtil.adjustColorBrightness(colorInt3, 0.1);
-         float width3 = (float)this.getWidth();
-         float f8 = this.isFullScreen() ? 0.0F : (float)this.cornerRadius;
-         RenderUtil.drawTopRoundedRect(0.0F, 0.0F, width3, 30.0F, f8, (byte)1, colorInt2);
-         int n9 = this.getWidth() - 46;
-         int n11 = this.isMouseOver(n9, (byte)0, (byte)46, (byte)30, n, n2) ? n8 : colorInt3;
-         n9 = this.getWidth() - 92;
-         int n13 = this.isMouseOver(n9, (byte)0, (byte)45, (byte)30, n, n2) ? n8 : colorInt3;
-         n9 = this.getWidth() - 138;
-         int n15 = this.isMouseOver(n9, (byte)0, (byte)45, (byte)30, n, n2) ? n8 : colorInt3;
-         n9 = this.getWidth() - 46;
-         if (this.isMouseOver(n9, (byte)0, (byte)46, (byte)30, n, n2)) {
-            RenderUtil.drawTopRightRoundedRect((float)(this.getWidth() - 46), 0.0F, (float)this.getWidth(), 30.0F, (float)this.cornerRadius, 1, new Color(237, 66, 69));
-         }
-
-         int n17 = RenderUtil.adjustColorBrightness(colorInt2, (double)0.05F);
-         n9 = this.getWidth() - 92;
-         if (this.isMouseOver(n9, (byte)0, (byte)45, (byte)30, n, n2)) {
-            RenderUtil.drawRect(this.getWidth() - 92, 0, this.getWidth() - 92 + 45, 30, n17);
-         }
-
-         n9 = this.getWidth() - 138;
-         if (this.isMouseOver(n9, (byte)0, (byte)45, (byte)30, n, n2)) {
-            RenderUtil.drawRect(this.getWidth() - 138, 0, this.getWidth() - 138 + 45, 30, n17);
-         }
-
-         RenderUtil.drawLine(this.getWidth() - 29, 10, this.getWidth() - 19, 20, 1.0F, n11);
-         RenderUtil.drawLine(this.getWidth() - 19, 10, this.getWidth() - 29, 20, 1.0F, n11);
-         RenderUtil.drawLine(this.getWidth() - 65, 10, this.getWidth() - 75, 10, 1.0F, n13);
-         RenderUtil.drawLine(this.getWidth() - 65, 19, this.getWidth() - 75, 19, 1.0F, n13);
-         RenderUtil.drawLine(this.getWidth() - 65, 10, this.getWidth() - 65, 19, 1.0F, n13);
-         RenderUtil.drawLine(this.getWidth() - 74, 10, this.getWidth() - 74, 19, 1.0F, n13);
-         RenderUtil.drawLine(this.getWidth() - 111, 15, this.getWidth() - 121, 15, 1.0F, n15);
-         double d = 8.0;
-         double d2 = 10.0;
-         String title2 = this.title;
-         this.titleFont.drawString(title2, d2, d, colorInt3);
          this.lastMouseX = n;
          this.lastMouseY = n2;
          GL11.glPopMatrix();
          GL11.glPopMatrix();
       }
+   }
+
+   public void setGlassBackdrop(boolean captured) {
+      this.glassBackdrop = captured;
+   }
+
+   private void fitGlassWindow(ScaledResolution resolution) {
+      int margin = 6;
+      int top = Math.max(48, 28 * resolution.getScaleFactor());
+      int right = mc.getFramebuffer().framebufferWidth - margin;
+      int bottom = mc.getFramebuffer().framebufferHeight - margin;
+      this.setWidth(Math.min(this.getWidth(), right - margin));
+      this.setHeight(Math.min(this.getHeight(), bottom - top));
+      this.setX(MathHelper.clamp_int(this.getX(), margin, right - this.getWidth()));
+      this.setY(MathHelper.clamp_int(this.getY(), top, bottom - this.getHeight()));
+   }
+
+   private void drawGlassWindow(int mouseX, int mouseY) {
+      int width = this.getWidth();
+      int height = this.getHeight();
+      int radius = this.isFullScreen() ? 0 : 14;
+      LiquidGlass.panel(0, 0, width, height, radius, this.glassBackdrop);
+      RenderUtil.drawRect(1, 29, width - 1, 30, LiquidGlass.DIVIDER);
+      FontManager.rubikBold32.drawVerticallyCenteredStringFixed(this.title, 14, 0, 30, LiquidGlass.TEXT);
+
+      for (int index = 0; index < 3; index++) {
+         int start = width - 138 + index * 46;
+         int x = start + 23;
+         boolean hovered = this.isMouseOver(start, 0, 45, 30, mouseX, mouseY);
+         int fill = hovered ? (index == 2 ? 0x925E3248 : LiquidGlass.HOVER) : LiquidGlass.CONTROL;
+         LiquidGlass.control(x - 15, 5, x + 15, 25, 7, fill);
+         if (index == 0) {
+            RenderUtil.drawLine(x - 4, 15, x + 4, 15, 1, LiquidGlass.TEXT);
+         } else if (index == 1) {
+            RenderUtil.drawRoundedRectOutline(x - 4, 11, x + 4, 19, 1, 4, 1, LiquidGlass.TEXT);
+         } else {
+            RenderUtil.drawLine(x - 4, 11, x + 4, 19, 1, LiquidGlass.TEXT);
+            RenderUtil.drawLine(x + 4, 11, x - 4, 19, 1, LiquidGlass.TEXT);
+         }
+      }
+
+      if (!this.isFullScreen()) {
+         RenderUtil.drawLine(width - 14, height - 5, width - 5, height - 14, 1, LiquidGlass.MUTED);
+         RenderUtil.drawLine(width - 10, height - 5, width - 5, height - 10, 1, LiquidGlass.MUTED);
+      }
+   }
+
+   private void drawLegacyWindow(int n, int n2, ClickGui clickGui) {
+      BlurShadowManager.enableOneShotPass(ClientManagers.moduleManager.clickGui.clickGui.isBlurActive(), clickGui.clickGui.isShadowActive());
+      int colorInt = clickGui.backgroundColor.getColorInt((byte)0);
+      BlurShadowManager.submitRenderTask(false, shaderRenderPass -> this.renderBackgroundPass(colorInt, clickGui, shaderRenderPass));
+      int colorInt2 = clickGui.headerColor.getColorInt((byte)0);
+      if (!this.isFullScreen() && clickGui.backgroundColor.getAlpha() > 0) {
+         RenderUtil.drawResizeCornerTriangle((float)(this.getWidth() - 20), (float)(this.getHeight() - 20), (float)this.getWidth(), (float)this.getHeight(), this.isFullScreen() ? 0.0F : (float)this.cornerRadius, (byte)1, ColorUtil.applyAlphaMask(colorInt2, 80));
+      }
+
+      int colorInt3 = clickGui.textColor.getColorInt((byte)0);
+      int n8 = RenderUtil.adjustColorBrightness(colorInt3, 0.1);
+      float width3 = (float)this.getWidth();
+      float f8 = this.isFullScreen() ? 0.0F : (float)this.cornerRadius;
+      RenderUtil.drawTopRoundedRect(0.0F, 0.0F, width3, 30.0F, f8, (byte)1, colorInt2);
+      int n9 = this.getWidth() - 46;
+      int n11 = this.isMouseOver(n9, (byte)0, (byte)46, (byte)30, n, n2) ? n8 : colorInt3;
+      n9 = this.getWidth() - 92;
+      int n13 = this.isMouseOver(n9, (byte)0, (byte)45, (byte)30, n, n2) ? n8 : colorInt3;
+      n9 = this.getWidth() - 138;
+      int n15 = this.isMouseOver(n9, (byte)0, (byte)45, (byte)30, n, n2) ? n8 : colorInt3;
+      n9 = this.getWidth() - 46;
+      if (this.isMouseOver(n9, (byte)0, (byte)46, (byte)30, n, n2)) {
+         RenderUtil.drawTopRightRoundedRect((float)(this.getWidth() - 46), 0.0F, (float)this.getWidth(), 30.0F, (float)this.cornerRadius, 1, new Color(237, 66, 69));
+      }
+
+      int n17 = RenderUtil.adjustColorBrightness(colorInt2, (double)0.05F);
+      n9 = this.getWidth() - 92;
+      if (this.isMouseOver(n9, (byte)0, (byte)45, (byte)30, n, n2)) {
+         RenderUtil.drawRect(this.getWidth() - 92, 0, this.getWidth() - 92 + 45, 30, n17);
+      }
+
+      n9 = this.getWidth() - 138;
+      if (this.isMouseOver(n9, (byte)0, (byte)45, (byte)30, n, n2)) {
+         RenderUtil.drawRect(this.getWidth() - 138, 0, this.getWidth() - 138 + 45, 30, n17);
+      }
+
+      RenderUtil.drawLine(this.getWidth() - 29, 10, this.getWidth() - 19, 20, 1.0F, n11);
+      RenderUtil.drawLine(this.getWidth() - 19, 10, this.getWidth() - 29, 20, 1.0F, n11);
+      RenderUtil.drawLine(this.getWidth() - 65, 10, this.getWidth() - 75, 10, 1.0F, n13);
+      RenderUtil.drawLine(this.getWidth() - 65, 19, this.getWidth() - 75, 19, 1.0F, n13);
+      RenderUtil.drawLine(this.getWidth() - 65, 10, this.getWidth() - 65, 19, 1.0F, n13);
+      RenderUtil.drawLine(this.getWidth() - 74, 10, this.getWidth() - 74, 19, 1.0F, n13);
+      RenderUtil.drawLine(this.getWidth() - 111, 15, this.getWidth() - 121, 15, 1.0F, n15);
+      double d = 8.0;
+      double d2 = 10.0;
+      String title2 = this.title;
+      this.titleFont.drawString(title2, d2, d, colorInt3);
    }
 
    public ClickGuiWindow(String str, int n, int n2, int n3, int n4) {

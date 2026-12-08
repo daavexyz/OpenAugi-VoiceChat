@@ -83,6 +83,8 @@ Close Prism Launcher, then paste the full command below into PowerShell to updat
 
 ## In-Game Usage
 
+- **Interface design:** Select **Modern** in the main menu or use **Design** in the top-left of the ClickGUI (Right Shift by default). Modern uses Liquid Glass panels and controls. Select **Legacy** to switch back. The choice is saved locally and applies across configs.
+
 - **Global IRC**. OpenAugi joins `#openaugi` when the client starts and reconnects after a connection loss. IRC uses your Minecraft name as a nickname and works across Minecraft servers. Type `.irc <message>` to chat. Use `.irc --disconnect` to pause automatic reconnects until you type `.irc`, send another IRC message, or restart the client.
 - **IRC ranks:** Verified ranks appear in chat as dark red Owner and Admin, red Mod, or dark purple VIP. Owners can use `.irc --rank <player|device-code> <owner|admin|mod|vip|none>` and `.irc --ranks`. To use a player name, the player runs `.irc --device` once and reconnects so RankServ can find their device by their active IRC nickname. Check the nickname in IRC, including any suffix added after a name collision. A device code also works while the player is offline. The rank takes effect when the player next reconnects and stays linked to the device.
 - **IRC online list and moderation.** Admins and Owners can use `.irc --online` to see connected OpenAugi sessions and `.irc --announce <message>` to send a highlighted message to the global IRC channel. Mods, Admins, and Owners can use `.irc --mute <nick>` and `.irc --unmute <nick>`. A mute blocks that IRC nickname from sending messages in the global channel. Use the exact nickname shown in IRC, including any collision suffix.

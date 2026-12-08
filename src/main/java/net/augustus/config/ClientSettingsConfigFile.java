@@ -1,9 +1,12 @@
 package net.augustus.config;
 
 import net.augustus.modules.AbstractFeature;
+import net.augustus.settings.property.StringProperty;
+import net.augustus.ui.theme.UiTheme;
 
 public class ClientSettingsConfigFile extends AbstractFeatureConfigFile {
    public static final AbstractFeature abstractFeature = new AbstractFeature(null);
+   public final StringProperty uiTheme = new StringProperty(abstractFeature, "UiTheme", UiTheme.LEGACY.label());
 
    @Override
    public String getSubDirectory() {

@@ -42,6 +42,7 @@ public class ClassicMainMenuScreen extends AbstractMainMenuScreen {
    @Override
    public void initContent() {
       super.initContent();
+      this.addModernButton();
       int n = this.getCenterY() / 2 + 60;
       int n2 = this.getCenterX() - 100;
       int n3 = n + 60;

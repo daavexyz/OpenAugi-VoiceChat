@@ -5,6 +5,8 @@ import net.augustus.modules.Module;
 import net.augustus.modules.misc.ClientSettings;
 import net.augustus.ClientManagers;
 import net.augustus.render.RenderUtil;
+import net.augustus.ui.theme.LiquidGlass;
+import net.augustus.ui.theme.UiTheme;
 import net.augustus.utils.render.ColorUtil;
 import net.augustus.Augustus;
 import net.augustus.utils.animation.EasingType;
@@ -59,6 +61,20 @@ public class GuiButton extends Gui {
             if (hovered2 != this.hovered) {
                this.hoverScaleAnimation.start(100, EasingType.easeInSine, this.hovered ? 1 : 0, false);
                this.hoverColorAnimation.start(100, EasingType.easeInSine, this.hovered ? 1 : 0, false);
+            }
+
+            if (UiTheme.isModern()) {
+               float hover = this.enabled ? (float)this.hoverColorAnimation.getEasedProgress() : 0.0F;
+               int fill = ColorUtil.lerpRgba(LiquidGlass.CONTROL, LiquidGlass.HOVER, hover);
+               LiquidGlass.control(this.xPosition, this.yPosition, this.xPosition + this.width,
+                  this.yPosition + this.height, 7, fill);
+               GlStateManager.enableBlend();
+               this.mouseDragged(mc, n, n2);
+               int textColor = this.enabled ? LiquidGlass.TEXT : LiquidGlass.MUTED;
+               mc.fontRendererObj.drawString(this.displayString,
+                  this.xPosition + (this.width - mc.fontRendererObj.getStringWidth(this.displayString)) / 2,
+                  this.yPosition + (this.height - 8) / 2, textColor);
+               return;
             }
 
             float f = (float)this.width / 2.0F;

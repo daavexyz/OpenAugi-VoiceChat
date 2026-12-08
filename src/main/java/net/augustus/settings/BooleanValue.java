@@ -9,6 +9,8 @@ import net.augustus.ClientManagers;
 import net.augustus.settings.property.BooleanProperty;
 import net.augustus.font.FontManager;
 import net.augustus.render.RenderUtil;
+import net.augustus.ui.theme.LiquidGlass;
+import net.augustus.ui.theme.UiTheme;
 import net.minecraft.client.renderer.GlStateManager;
 
 public class BooleanValue extends Setting {
@@ -38,7 +40,19 @@ public class BooleanValue extends Setting {
          this.labelWidth = (int)customFontUtil.getStringWidth(str);
       }
 
-      if (flag) {
+      if (flag && UiTheme.isModern()) {
+         customFontUtil.drawString(this.getDisplayName(), n3, n4, LiquidGlass.TEXT);
+         int switchX = n3 + this.labelWidth;
+         int switchY = n4 + ((int)customFontUtil.getFontHeight() - 14) / 2;
+         boolean enabled = this.getValue();
+         boolean hovered = RenderUtil.isHovered(switchX - 8, n4 - 4, 60, (int)customFontUtil.getFontHeight() + 5, n, n2);
+         int fill = enabled ? LiquidGlass.SELECTED : hovered ? LiquidGlass.HOVER : LiquidGlass.CONTROL;
+         LiquidGlass.control(switchX, switchY, switchX + 34, switchY + 14, 7, fill);
+         int knobX = switchX + (enabled ? 21 : 3);
+         RenderUtil.drawRoundedRect(knobX, switchY + 2, knobX + 10, switchY + 12, 5, 6,
+            enabled ? LiquidGlass.ACCENT : LiquidGlass.MUTED);
+         this.contentWidth = this.labelWidth + 54;
+      } else if (flag) {
          int colorInt = ClientManagers.moduleManager.clickGui.textColor.getColorInt((byte)0);
          double d = (double)n3;
          customFontUtil.drawString(str, d, (double)n4, colorInt);

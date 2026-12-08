@@ -7,6 +7,8 @@ import net.augustus.events.listeners.ClickGuiListener;
 import net.augustus.font.CustomFontUtil;
 import net.augustus.font.FontManager;
 import net.augustus.render.RenderUtil;
+import net.augustus.ui.theme.LiquidGlass;
+import net.augustus.ui.theme.UiTheme;
 import net.augustus.settings.Setting;
 import net.augustus.settings.SettingChangeListener;
 import net.augustus.settings.SettingVisibilityRegistry;
@@ -151,12 +153,18 @@ public class MainClickGuiWindow extends ClickGuiWindow {
             this.moduleFont.drawString("config protected but feel free to edit :)", 120.0, 6.0, Color.GREEN.getRGB());
          }
 
-         int colorInt = ClientManagers.moduleManager.clickGui.headerColor.getColorInt((byte)0);
+         boolean modern = UiTheme.isModern();
+         int colorInt = modern ? LiquidGlass.DIVIDER : ClientManagers.moduleManager.clickGui.headerColor.getColorInt((byte)0);
          int colorInt2 = ClientManagers.moduleManager.clickGui.textColor.getColorInt((byte)0);
          GL11.glDisable(3089);
-         RenderUtil.drawLine(200, 90, this.getWidth(), 90, 3.0F, colorInt);
-         RenderUtil.drawLine(200, 30, 200, this.getHeight(), 3.0F, colorInt);
-         if (!this.isFullScreen() && ClientManagers.moduleManager.clickGui.outline.getValue()) {
+         if (modern) {
+            LiquidGlass.control(8, 36, 197, this.getHeight() - 8, 10, 0x25385876);
+            RenderUtil.drawRect(210, 89, this.getWidth() - 10, 90, colorInt);
+         } else {
+            RenderUtil.drawLine(200, 90, this.getWidth(), 90, 3.0F, colorInt);
+            RenderUtil.drawLine(200, 30, 200, this.getHeight(), 3.0F, colorInt);
+         }
+         if (!modern && !this.isFullScreen() && ClientManagers.moduleManager.clickGui.outline.getValue()) {
             float width2 = (float)this.getWidth();
             float height2 = (float)this.getHeight();
             float f2 = this.isFullScreen() ? 0.0F : (float)this.cornerRadius;
@@ -183,13 +191,18 @@ public class MainClickGuiWindow extends ClickGuiWindow {
          this.hoveringCategoryContextMenu = this.contextMenuCategory != null && RenderUtil.isHovered((float)this.contextMenuX, (float)this.contextMenuY, 130.0F, 78.0F, n, n2);
 
          for (CategoryTabButton categoryTabButton : (Iterable<CategoryTabButton>)(this.categoryTabs)) {
-            categoryTabButton.drawTab(n, n2, 220 + n3 + this.categoryScrollOffset, (byte)50, this.hoveringModuleContextMenu);
+            categoryTabButton.drawTab(n, n2, 220 + n3 + this.categoryScrollOffset, 50,
+               this.hoveringModuleContextMenu, categoryTabButton == this.selectedCategory);
             n3 += categoryTabButton.getTextWidth() + 30;
          }
 
-         RenderUtil.drawLine(
-            this.selectedCategory.getX(), this.selectedCategory.bottom - this.selectedCategory.getPaddingY(), this.selectedCategory.right - this.selectedCategory.getPaddingX(), this.selectedCategory.bottom - this.selectedCategory.getPaddingY(), 2.0F, colorInt2
-         );
+         if (!modern) {
+            RenderUtil.drawLine(
+               this.selectedCategory.getX(), this.selectedCategory.bottom - this.selectedCategory.getPaddingY(),
+               this.selectedCategory.right - this.selectedCategory.getPaddingX(),
+               this.selectedCategory.bottom - this.selectedCategory.getPaddingY(), 2.0F, colorInt2
+            );
+         }
          SmoothScrollBar categoryScrollBar2 = this.categoryScrollBar;
          int n6 = this.getWidth() - this.cornerRadius;
          int n7 = 220 - this.categoryScrollOffset;
@@ -370,8 +383,12 @@ public class MainClickGuiWindow extends ClickGuiWindow {
    private void drawSettingContextMenu(int n, int n2) {
       if (!Augustus.getInstance().isConfigEditingEnabled()) {
       } else {
-         RenderUtil.drawRect(this.contextMenuX, this.contextMenuY, this.contextMenuX + 130, this.contextMenuY + 40, 40, 39, 3);
-         RenderUtil.drawRectOutline((double)this.contextMenuX, (double)this.contextMenuY, (double)(this.contextMenuX + 130), (double)(this.contextMenuY + 40), 1.0F, Color.BLACK);
+         if (UiTheme.isModern()) {
+            LiquidGlass.panel(this.contextMenuX, this.contextMenuY, this.contextMenuX + 130, this.contextMenuY + 40, 8, false);
+         } else {
+            RenderUtil.drawRect(this.contextMenuX, this.contextMenuY, this.contextMenuX + 130, this.contextMenuY + 40, 40, 39, 3);
+            RenderUtil.drawRectOutline((double)this.contextMenuX, (double)this.contextMenuY, (double)(this.contextMenuX + 130), (double)(this.contextMenuY + 40), 1.0F, Color.BLACK);
+         }
          int colorInt = ClientManagers.moduleManager.clickGui.textColor.getColorInt((byte)0);
          CustomFontUtil consolas30 = FontManager.consolas30;
          double d = (double)(this.contextMenuX + 2);
@@ -673,8 +690,12 @@ flag = false;
    private void drawCategoryContextMenu(int n, int n2) {
       if (!Augustus.getInstance().isConfigEditingEnabled()) {
       } else {
-         RenderUtil.drawRect(this.contextMenuX, this.contextMenuY, this.contextMenuX + 130, this.contextMenuY + 78, 40, 39, 39);
-         RenderUtil.drawRectOutline((double)this.contextMenuX, (double)this.contextMenuY, (double)(this.contextMenuX + 130), (double)(this.contextMenuY + 78), 1.0F, Color.BLACK);
+         if (UiTheme.isModern()) {
+            LiquidGlass.panel(this.contextMenuX, this.contextMenuY, this.contextMenuX + 130, this.contextMenuY + 78, 8, false);
+         } else {
+            RenderUtil.drawRect(this.contextMenuX, this.contextMenuY, this.contextMenuX + 130, this.contextMenuY + 78, 40, 39, 39);
+            RenderUtil.drawRectOutline((double)this.contextMenuX, (double)this.contextMenuY, (double)(this.contextMenuX + 130), (double)(this.contextMenuY + 78), 1.0F, Color.BLACK);
+         }
          int colorInt = ClientManagers.moduleManager.clickGui.textColor.getColorInt((byte)0);
          CustomFontUtil consolas30 = FontManager.consolas30;
          double d = (double)(this.contextMenuX + 2);

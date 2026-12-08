@@ -13,6 +13,8 @@ import net.augustus.events.listeners.RenderListener;
 import net.augustus.modules.Categorys;
 import net.augustus.modules.Module;
 import net.augustus.render.RenderUtil;
+import net.augustus.ui.theme.LiquidGlass;
+import net.augustus.ui.theme.UiTheme;
 import net.augustus.settings.BooleanValue;
 import net.augustus.settings.ColorSetting;
 import net.augustus.settings.DoubleValue;
@@ -193,7 +195,12 @@ public final class MusicPlayer extends Module implements RenderListener {
       try {
          GlStateManager.translate(x, y, 0);
          GlStateManager.scale(hudScale, hudScale, 1);
-         RenderUtil.drawRoundedRect(0, 0, panelWidth, height, 5, 6, backgroundColor.getColorInt((byte) 0));
+         int panelColor = backgroundColor.getColorInt((byte) 0);
+         if (UiTheme.isModern()) {
+            LiquidGlass.control(0, 0, panelWidth, height, 8, panelColor);
+         } else {
+            RenderUtil.drawRoundedRect(0, 0, panelWidth, height, 5, 6, panelColor);
+         }
          if (coverLoaded) {
             drawCover();
          }

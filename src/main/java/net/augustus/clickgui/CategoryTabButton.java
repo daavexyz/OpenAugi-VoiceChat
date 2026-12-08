@@ -3,6 +3,8 @@ package net.augustus.clickgui;
 import net.augustus.ClientManagers;
 import net.augustus.font.CustomFontUtil;
 import net.augustus.render.RenderUtil;
+import net.augustus.ui.theme.LiquidGlass;
+import net.augustus.ui.theme.UiTheme;
 import java.util.List;
 import net.augustus.modules.Categorys;
 
@@ -61,13 +63,21 @@ public class CategoryTabButton {
       this.textWidth = (int)customFontUtil.getStringWidth(categorys2.name());
    }
 
-   public void drawTab(int n, int n2, int n3, int n4, boolean flag) {
+   public void drawTab(int n, int n2, int n3, int n4, boolean flag, boolean selected) {
       this.x = n3;
       this.y = n4;
       this.left = this.x - this.paddingX;
       this.right = (int)(((float)this.x) + this.font.getStringWidth(this.categorys.name()) + (float)this.paddingX);
       this.top = this.y - this.paddingY + 3;
       this.bottom = (int)((float)this.y + this.font.getFontHeight() + (float)this.paddingY);
+      if (UiTheme.isModern()) {
+         boolean hovered = this.isMouseOver(this.left, this.top, this.width, this.height, n, n2) && !flag;
+         int fill = selected ? LiquidGlass.SELECTED : hovered ? LiquidGlass.HOVER : LiquidGlass.CONTROL;
+         LiquidGlass.control(this.left, this.top - 3, this.right, this.bottom, 8, fill);
+         this.font.drawString(this.categorys.toString(), this.x, this.y, selected ? LiquidGlass.ACCENT : LiquidGlass.TEXT);
+         return;
+      }
+
       int colorInt = ClientManagers.moduleManager.clickGui.textColor.getColorInt((byte)0);
       this.font.drawString(this.categorys.toString(), (double)this.x, (double)this.y, colorInt);
       int height2 = this.height;

@@ -125,7 +125,7 @@ final class VoiceChatMicrophoneScreen extends GuiScreen {
         }
         drawDefaultBackground();
         int panelWidth = Math.min(320, width - 18) + 10;
-        VoiceChatScreen.drawPanel((width - panelWidth) / 2, top, panelWidth, rows * 22 + 56);
+        VoiceChatScreen.drawPanel(mc, (width - panelWidth) / 2, top, panelWidth, rows * 22 + 56);
         drawCenteredString(fontRendererObj, "Select a microphone", width / 2, top + 9, VoiceChatScreen.TEXT);
         super.drawScreen(mouseX, mouseY, partialTicks);
     }

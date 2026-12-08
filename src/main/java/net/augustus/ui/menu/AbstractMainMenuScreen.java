@@ -3,6 +3,7 @@ package net.augustus.ui.menu;
 import net.augustus.Augustus;
 import net.augustus.ClientManagers;
 import net.augustus.ui.AugustusGuiScreen;
+import net.augustus.ui.theme.UiTheme;
 import net.augustus.utils.audio.ClientSounds;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.resources.I18n;
@@ -26,6 +27,10 @@ public class AbstractMainMenuScreen extends AugustusGuiScreen {
       }
 
       super.drawScreen(mouseX, mouseY, partialTicks);
+      this.drawMenuDetails();
+   }
+
+   protected void drawMenuDetails() {
       Augustus instance = Augustus.getInstance();
       String str = ClientManagers.moduleManager.getModules().size() + " modules and " + instance.getSettingManager().getSettings().size() + " settings loaded";
       float f = (float)(this.width - this.getStringWidth(str) - 2);
@@ -46,7 +51,17 @@ public class AbstractMainMenuScreen extends AugustusGuiScreen {
       this.quitLabel = I18n.format("menu.quit", new Object[0]);
    }
 
+   protected void addModernButton() {
+      this.addButton(this.width - 70, this.height - 42, 64, 20, UiTheme.MODERN.label(), button -> {
+         UiTheme.MODERN.select();
+         this.openScreen(createMainMenuScreen());
+      });
+   }
+
    public static GuiScreen createMainMenuScreen() {
+      if (UiTheme.isModern()) {
+         return new ModernMainMenuScreen();
+      }
       return (GuiScreen)(Augustus.getInstance().getModuleManager().clientSettings.sideMainMenu.getValue() ? new SideMainMenuScreen() : new ClassicMainMenuScreen());
    }
 

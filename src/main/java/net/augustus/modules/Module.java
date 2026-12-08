@@ -5,6 +5,9 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Locale;
 import java.util.function.Consumer;
+import net.augustus.render.RenderUtil;
+import net.augustus.ui.theme.LiquidGlass;
+import net.augustus.ui.theme.UiTheme;
 import net.augustus.modules.misc.ClientSettings;
 import net.augustus.modules.misc.RotationRecorder;
 import net.augustus.modules.misc.RotationRenderer;
@@ -554,6 +557,22 @@ public abstract class Module extends AbstractFeature implements MC, Comparable {
       this.guiFont = customFontUtil;
       this.guiX = x;
       this.guiY = y;
+      if (UiTheme.isModern()) {
+         boolean selected = this.equals(selectedModule);
+         boolean hovered = this.isPointInBounds(x - 2, y, 160, this.guiHeight + 2, mouseX, mouseY) && !hoveringBlocked;
+         if (selected || hovered) {
+            LiquidGlass.control(x - 7, y - 3, x + 163, y + this.guiHeight + 3, 7,
+               selected ? LiquidGlass.SELECTED : LiquidGlass.HOVER);
+         }
+         if (this.isToggled()) {
+            float dotY = y + this.guiHeight / 2.0F;
+            RenderUtil.drawRoundedRect(x + 154, dotY - 2, x + 158, dotY + 2, 2, 4, LiquidGlass.ACCENT);
+         }
+         int color = selected || this.isToggled() ? LiquidGlass.TEXT : LiquidGlass.MUTED;
+         customFontUtil.drawString(this.getModuleName(), x, y, color);
+         return;
+      }
+
       int textColor = Augustus.getInstance().getModuleManager().clickGui.textColor.getColorInt((byte)0);
       int hoverTextColor = Augustus.getInstance().getModuleManager().clickGui.hoverTextColor.getColorInt((byte)0);
       int color = this.isToggled()

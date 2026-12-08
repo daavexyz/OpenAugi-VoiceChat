@@ -22,6 +22,7 @@ public final class SideMainMenuScreen extends AbstractMainMenuScreen {
    @Override
    public void initContent() {
       super.initContent();
+      this.addModernButton();
       int n = this.getCenterY() - 51;
       String singleplayerLabel2 = this.singleplayerLabel;
       GuiButtonClickHandler guiButtonClickHandler = button -> {

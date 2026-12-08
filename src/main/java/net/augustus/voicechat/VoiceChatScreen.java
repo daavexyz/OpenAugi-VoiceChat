@@ -2,6 +2,8 @@ package net.augustus.voicechat;
 
 import com.mojang.authlib.GameProfile;
 import net.augustus.render.RenderUtil;
+import net.augustus.ui.theme.LiquidGlass;
+import net.augustus.ui.theme.UiTheme;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.entity.AbstractClientPlayer;
 import net.minecraft.client.gui.FontRenderer;
@@ -532,7 +534,7 @@ public final class VoiceChatScreen extends GuiScreen {
             initGui();
         }
         drawDefaultBackground();
-        drawPanel(panelX, top, panelWidth, PANEL_HEIGHT);
+        drawPanel(mc, panelX, top, panelWidth, PANEL_HEIGHT);
         int left = panelX + 10;
         int right = panelX + panelWidth - 10;
         drawString(fontRendererObj, "Voice Chat", left + 16, top + 10, TEXT);
@@ -555,8 +557,9 @@ public final class VoiceChatScreen extends GuiScreen {
                 labyMute != null || draft.backend == VoiceChatSettings.Backend.OFF, false);
         int statusWidth = panelWidth - 166;
         drawString(fontRendererObj, fit(fontRendererObj, status, statusWidth), left + 16, top + 21, statusColor);
-        drawRect(left, top + 56, right, top + 57, BORDER);
-        drawRect(left, top + 184, right, top + 185, BORDER);
+        int divider = UiTheme.isModern() ? LiquidGlass.DIVIDER : BORDER;
+        drawRect(left, top + 56, right, top + 57, divider);
+        drawRect(left, top + 184, right, top + 185, divider);
 
         if (tab == DISPLAY_TAB) {
             drawNametagPreview(left, right);
@@ -600,8 +603,13 @@ public final class VoiceChatScreen extends GuiScreen {
         int searchTop = top + PLAYER_SEARCH_TOP;
         int searchRight = playerSearch.xPosition + playerSearch.getWidth() + PLAYER_SEARCH_PADDING;
         int outline = playerSearch.isFocused() ? ACTIVE_TEXT : BORDER;
-        RenderUtil.drawRoundedRect(left, searchTop, searchRight, searchTop + 18, 3, 9, outline);
-        RenderUtil.drawRoundedRect(left + 1, searchTop + 1, searchRight - 1, searchTop + 17, 2, 9, CONTROL);
+        if (UiTheme.isModern()) {
+            LiquidGlass.control(left, searchTop, searchRight, searchTop + 18, 7,
+                    playerSearch.isFocused() ? LiquidGlass.SELECTED : LiquidGlass.CONTROL);
+        } else {
+            RenderUtil.drawRoundedRect(left, searchTop, searchRight, searchTop + 18, 3, 9, outline);
+            RenderUtil.drawRoundedRect(left + 1, searchTop + 1, searchRight - 1, searchTop + 17, 2, 9, CONTROL);
+        }
         if (playerSearch.getText().isEmpty() && !playerSearch.isFocused()) {
             drawString(fontRendererObj, "Search players", playerSearch.xPosition, playerSearch.yPosition, SECONDARY_TEXT);
         }
@@ -667,7 +675,11 @@ public final class VoiceChatScreen extends GuiScreen {
         drawCenteredString(fontRendererObj, label, center, y + 17, muted ? ALERT_TEXT : SECONDARY_TEXT);
     }
 
-    static void drawPanel(int x, int y, int width, int height) {
+    static void drawPanel(Minecraft minecraft, int x, int y, int width, int height) {
+        if (UiTheme.isModern()) {
+            LiquidGlass.panel(x, y, x + width, y + height, 12, LiquidGlass.captureBackdrop(minecraft));
+            return;
+        }
         RenderUtil.drawRoundedRect(x, y, x + width, y + height, 6, 9, BORDER);
         RenderUtil.drawRoundedRect(x + 1, y + 1, x + width - 1, y + height - 1, 5, 9, PANEL);
     }
@@ -771,16 +783,24 @@ public final class VoiceChatScreen extends GuiScreen {
             hovered = mouseX >= xPosition && mouseX < xPosition + width
                     && mouseY >= yPosition && mouseY < yPosition + height;
             mouseDragged(minecraft, mouseX, mouseY);
-            int fill = enabled && primary ? (hovered ? 0xFFB7F1C9 : ACTIVE_TEXT)
-                    : enabled && hovered ? HOVER : selected ? SELECTED : CONTROL;
-            RenderUtil.drawRoundedRect(xPosition, yPosition, xPosition + width, yPosition + height, 3, 9, fill);
+            if (UiTheme.isModern()) {
+                int fill = enabled && hovered ? LiquidGlass.HOVER
+                        : enabled && (selected || primary) ? LiquidGlass.SELECTED : LiquidGlass.CONTROL;
+                LiquidGlass.control(xPosition, yPosition, xPosition + width, yPosition + height, 6, fill);
+            } else {
+                int fill = enabled && primary ? (hovered ? 0xFFB7F1C9 : ACTIVE_TEXT)
+                        : enabled && hovered ? HOVER : selected ? SELECTED : CONTROL;
+                RenderUtil.drawRoundedRect(xPosition, yPosition, xPosition + width, yPosition + height, 3, 9, fill);
+            }
             drawLabel(minecraft);
         }
 
         void drawLabel(Minecraft minecraft) {
             FontRenderer font = minecraft.fontRendererObj;
             String label = fit(font, displayString, width - 10);
-            int color = primary ? PANEL : selected && enabled ? ACTIVE_TEXT : enabled ? TEXT : SECONDARY_TEXT;
+            int color = UiTheme.isModern()
+                    ? !enabled ? LiquidGlass.MUTED : primary || selected ? LiquidGlass.ACCENT : LiquidGlass.TEXT
+                    : primary ? PANEL : selected && enabled ? ACTIVE_TEXT : enabled ? TEXT : SECONDARY_TEXT;
             font.drawString(label, xPosition + (width - font.getStringWidth(label)) / 2,
                     yPosition + (height - 8) / 2, color);
         }

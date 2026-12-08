@@ -1,6 +1,9 @@
 package net.augustus.ui;
 
+import net.augustus.font.FontManager;
 import net.augustus.render.RenderUtil;
+import net.augustus.ui.theme.LiquidGlass;
+import net.augustus.ui.theme.UiTheme;
 import net.augustus.ui.menu.ClientMenuTab;
 import net.augustus.utils.render.BlurShadowManager;
 import net.augustus.utils.render.ShaderRenderPass;
@@ -102,22 +105,33 @@ public class TabbedMenuScreen extends AugustusGuiScreen {
    @Override
    public void drawScreen(int mouseX, int mouseY, float partialTicks) {
       this.drawDefaultBackground();
+      boolean modern = UiTheme.isModern();
+      boolean backdrop = modern && LiquidGlass.captureBackdrop(this.mc);
       this.getSelectedTab().disableDefaultBackground();
       this.getSelectedTab().drawScreen(mouseX, mouseY, partialTicks);
       BlurShadowManager.flushRenderQueues(new ScaledResolution(this.mc), true);
-      BlurShadowManager.enableOneShotPass(true, false);
-      BlurShadowManager.submitRenderTask(false, shaderRenderPass -> {
-         RenderUtil.drawRect(0, 50, 100, this.height, Integer.MIN_VALUE);
-         RenderUtil.drawRect(0, 0, this.width, 50, Integer.MIN_VALUE);
-      });
+      if (modern) {
+         LiquidGlass.panel(2, 48, 98, this.height - 2, 10, backdrop);
+         LiquidGlass.panel(3, 3, this.width - 3, 47, 10, backdrop);
+         int selectedY = HEADER_HEIGHT + this.selectedTabIndex * (TAB_BUTTON_HEIGHT + TAB_SPACING);
+         LiquidGlass.control(5, selectedY, 95, selectedY + TAB_BUTTON_HEIGHT, 7, LiquidGlass.SELECTED);
+      } else {
+         BlurShadowManager.enableOneShotPass(true, false);
+         BlurShadowManager.submitRenderTask(false, shaderRenderPass -> {
+            RenderUtil.drawRect(0, 50, 100, this.height, Integer.MIN_VALUE);
+            RenderUtil.drawRect(0, 0, this.width, 50, Integer.MIN_VALUE);
+         });
+      }
       super.drawScreen(mouseX, mouseY, partialTicks);
-      GL11.glPushMatrix();
-      GL11.glTranslatef(51.0F, 0.0F, 0.0F);
-      String str = EnumChatFormatting.RED + this.getSelectedTab().getTabTitle();
-      float f = (float)this.width / 4.0F;
-      float f2 = 2.0F;
-      this.drawCenteredScaledString(str, f, 8.0F, f2);
-      GL11.glPopMatrix();
+      String title = this.getSelectedTab().getTabTitle();
+      if (modern) {
+         FontManager.rubikBold32.drawHorizontallyCenteredString(title, 102, 11, this.width - 102, LiquidGlass.TEXT);
+      } else {
+         GL11.glPushMatrix();
+         GL11.glTranslatef(51.0F, 0.0F, 0.0F);
+         this.drawCenteredScaledString(EnumChatFormatting.RED + title, this.width / 4.0F, 8.0F, 2.0F);
+         GL11.glPopMatrix();
+      }
       ClientSettings.renderMainMenuAccountInfo();
       String statusText = ClientMenuTab.getStatusText(this.getSelectedTab());
       if (statusText != null) {

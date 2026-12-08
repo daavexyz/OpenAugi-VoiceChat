@@ -4,6 +4,8 @@ import net.augustus.Augustus;
 import net.augustus.font.CustomFontUtil;
 import net.augustus.font.TextWrapper;
 import net.augustus.render.RenderUtil;
+import net.augustus.ui.theme.LiquidGlass;
+import net.augustus.ui.theme.UiTheme;
 import java.awt.Color;
 import java.util.List;
 import net.augustus.utils.TimeHelper;
@@ -56,8 +58,12 @@ public class TooltipRenderer implements MC {
                   }
                }
 
-               RenderUtil.drawRect(n7, n8, n7 + n5, n8 + n6, BACKGROUND_COLOR.getRGB());
-               RenderUtil.drawRectOutline((double)n7, (double)n8, (double)(n7 + n5), (double)(n8 + n6), 1.0F, BORDER_COLOR);
+               if (UiTheme.isModern()) {
+                  LiquidGlass.control(n7, n8, n7 + n5, n8 + n6, 7, 0xF31B2A3D);
+               } else {
+                  RenderUtil.drawRect(n7, n8, n7 + n5, n8 + n6, BACKGROUND_COLOR.getRGB());
+                  RenderUtil.drawRectOutline((double)n7, (double)n8, (double)(n7 + n5), (double)(n8 + n6), 1.0F, BORDER_COLOR);
+               }
                int n9 = n8 + 5;
 
                for (String str3 : (Iterable<String>)(list)) {

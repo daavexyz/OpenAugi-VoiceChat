@@ -8,6 +8,8 @@ import net.augustus.config.ModuleConfigStorage;
 import net.augustus.font.CustomFontUtil;
 import net.augustus.font.FontManager;
 import net.augustus.render.RenderUtil;
+import net.augustus.ui.theme.LiquidGlass;
+import net.augustus.ui.theme.UiTheme;
 import net.augustus.settings.options.NotificationCategoryOption;
 import net.augustus.ui.notifications.NotificationLevel;
 import net.augustus.ui.notifications.NotificationManager;
@@ -149,10 +151,16 @@ public class ConfigSystemPanel extends ClickGuiWindow {
 
       int listWidth = this.getWidth() * 3 / 4;
       int sidebarWidth = this.getWidth() - listWidth;
-      int headerColor = ClientManagers.moduleManager.clickGui.headerColor.getColorInt((byte)0);
-      RenderUtil.drawRect(listWidth - 1, 30, listWidth + 1, this.getHeight(), headerColor);
-      RenderUtil.drawRect(0, 82, listWidth, 84, headerColor);
-      if (!this.isFullScreen() && ClientManagers.moduleManager.clickGui.outline.getValue()) {
+      boolean modern = UiTheme.isModern();
+      int headerColor = modern ? LiquidGlass.DIVIDER : ClientManagers.moduleManager.clickGui.headerColor.getColorInt((byte)0);
+      if (modern) {
+         LiquidGlass.control(listWidth + 6, 36, this.getWidth() - 8, this.getHeight() - 8, 10, LiquidGlass.CONTROL);
+         RenderUtil.drawRect(10, 83, listWidth - 4, 84, headerColor);
+      } else {
+         RenderUtil.drawRect(listWidth - 1, 30, listWidth + 1, this.getHeight(), headerColor);
+         RenderUtil.drawRect(0, 82, listWidth, 84, headerColor);
+      }
+      if (!modern && !this.isFullScreen() && ClientManagers.moduleManager.clickGui.outline.getValue()) {
          float radius = this.isFullScreen() ? 0.0F : (float)this.cornerRadius;
          RenderUtil.drawRoundedRectOutline(0.0F, 0.0F, (float)this.getWidth(), (float)this.getHeight(), radius, 1, 1, ClientManagers.moduleManager.clickGui.outlineColor.getColorInt((byte)0));
       }

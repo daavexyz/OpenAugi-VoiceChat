@@ -7,6 +7,8 @@ import net.augustus.config.ClipboardConfigCodec;
 import net.augustus.font.CustomFontUtil;
 import net.augustus.font.FontManager;
 import net.augustus.render.RenderUtil;
+import net.augustus.ui.theme.LiquidGlass;
+import net.augustus.ui.theme.UiTheme;
 import net.augustus.settings.DynamicSettingList;
 import net.augustus.settings.Setting;
 import net.augustus.ui.widgets.SmoothScrollBar;
@@ -91,15 +93,21 @@ public class ModuleSettingsPanel {
       this.panelHeight = n4;
       this.cornerRadius = n7;
       CustomFontUtil headerFont2 = this.headerFont;
-      String str = module.getModuleName() + ":";
+      boolean modern = UiTheme.isModern();
+      String str = modern ? module.getModuleName() : module.getModuleName() + ":";
+      if (modern) {
+         headerFont2 = FontManager.rubikBold32;
+         boolean resetHovered = RenderUtil.isHovered((float)(n3 - 60), 4, 40, 17, n, n2);
+         LiquidGlass.control(n3 - 66, 0, n3 - 12, 21, 7, resetHovered ? LiquidGlass.HOVER : LiquidGlass.CONTROL);
+      }
       int colorInt = ClientManagers.moduleManager.clickGui.hoverTextColor.getColorInt((byte)0);
       double d = 6.0;
-      headerFont2.drawString(str, 0.0, d, colorInt);
+      headerFont2.drawString(str, 0.0, d, modern ? LiquidGlass.TEXT : colorInt);
       headerFont2 = this.settingFont;
       double d3 = (double)(n3 - 60);
       int hoveredColor = RenderUtil.getHoveredColor(ClientManagers.moduleManager.clickGui.textColor.getColorInt((byte)0), 0.2, n, n2, n3 - 60, 4, 40, 17);
       double d4 = 4.0;
-      headerFont2.drawString("Reset", d3, d4, hoveredColor);
+      headerFont2.drawString("Reset", d3, d4, modern ? LiquidGlass.MUTED : hoveredColor);
       int n10 = module.renderSettingsHeader((byte)0, (int)(this.headerFont.getFontHeight() + 10.0F), n, n2, this.settingFont, flag);
       int n11 = (int)(this.headerFont.getFontHeight() + 7.0F + this.settingFont.getFontHeight() + 9.0F);
       RenderUtil.scissorRectScaled(
@@ -129,7 +137,7 @@ public class ModuleSettingsPanel {
       this.anySettingFocused = false;
       this.checkFocusedSettings(module.getSettings());
       RenderUtil.scissorRectScaled((float)this.screenX, (float)(this.screenY + n11 - 5), (float)(this.screenX + n3), (float)(this.screenY + this.panelHeight), 1.0);
-      int colorInt2 = ClientManagers.moduleManager.clickGui.headerColor.getColorInt((byte)0);
+      int colorInt2 = modern ? LiquidGlass.DIVIDER : ClientManagers.moduleManager.clickGui.headerColor.getColorInt((byte)0);
       this.verticalScrollVisible = this.verticalScrollBar.drawVerticalBar(n3 - 10, n11, n3, n4, n11 - module.getScrollOffsetY(), n12, colorInt2);
       SmoothScrollBar horizontalScrollBar2 = this.horizontalScrollBar;
       int n20 = n4 - 10;
