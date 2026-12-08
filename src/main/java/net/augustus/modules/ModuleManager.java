@@ -182,6 +182,7 @@ import net.augustus.modules.render.Chat;
 import net.augustus.modules.render.Child;
 import net.augustus.modules.render.ChinaHat;
 import net.augustus.modules.render.ClanTagColors;
+import net.augustus.modules.render.MusicPlayer;
 import net.augustus.modules.render.ChunkAnimator;
 import net.augustus.modules.render.ClickGui;
 import net.augustus.modules.render.Coordinates;
@@ -319,6 +320,7 @@ public class ModuleManager {
    public final Protector protector;
    public final NameTags nameTags;
    public final ClanTagColors clanTagColors;
+   public final MusicPlayer musicPlayer;
    public final HUD hud;
    public final Tracers tracers;
    public final ItemESP itemESP;
@@ -575,6 +577,7 @@ public class ModuleManager {
       this.protector = new Protector();
       this.nameTags = new NameTags();
       this.clanTagColors = new ClanTagColors();
+      this.musicPlayer = new MusicPlayer();
       this.hud = new HUD();
       this.tracers = new Tracers();
       this.itemESP = new ItemESP();

@@ -98,6 +98,12 @@ Close Prism Launcher, then paste the full command below into PowerShell to updat
 - **LabyMod moderation:** An account mute appears in the HUD, chat, and Voice Chat menu. The menu shows any available reason and the remaining time. Receiving audio stays available during an account mute.
 - **Simple Voice Chat:** Switch the backend to **Simple Voice Chat** in the menu or pass `-Dopenaugi.voiceBackend=SVC` as a JVM argument on first launch. The server must also run the matching plugin (for Spigot/Bukkit 1.8.8: [Simple Voice Chat Bukkit 2.6.18](https://modrinth.com/plugin/simple-voice-chat/version/bukkit-2.6.18)). **Off** disables voice chat completely.
 
+## Spotify Music Player
+
+Enable **Music Player** under **Render** in the ClickGUI, or use `.t MusicPlayer`. Start playback in the Spotify desktop app on the same computer. On Linux, install `playerctl` where the Minecraft process can run it. On Windows 10 version 1809 or later and Windows 11, the module reads the Windows media session through Windows PowerShell.
+
+Toggle the title, artist, album, cover, pause status, time and progress independently. The HUD's position, width, scale and colors are adjustable. Enable **Lyrics Sync** to look up timestamped lyrics on [LRCLIB](https://lrclib.net/docs) using the current track's metadata. **Lyrics Offset (s)** shifts the display earlier with positive values or later with negative values. A `~` before the time means the desktop session hasn't supplied a usable position. Playback time and lyrics are estimated from when the module first sees that track in this case.
+
 ---
 
 ## Building from Source
