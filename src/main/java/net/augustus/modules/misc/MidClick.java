@@ -2,6 +2,7 @@ package net.augustus.modules.misc;
 
 import java.awt.Color;
 import java.util.HashSet;
+import java.util.Locale;
 import java.util.Set;
 import net.augustus.ClientManagers;
 import net.augustus.events.EventClick;
@@ -13,6 +14,7 @@ import net.augustus.settings.ActionSetting;
 import net.augustus.settings.BooleanValue;
 import net.augustus.settings.DoubleValue;
 import net.augustus.settings.StringSetSetting;
+import net.augustus.utils.ClanTag;
 import net.augustus.utils.input.KeyboardInputUtil;
 import net.augustus.utils.rotation.RayTraceUtil;
 import net.minecraft.client.network.NetHandlerPlayClient;
@@ -34,6 +36,7 @@ public class MidClick extends Module implements ClickListener, TickListener {
    public final BooleanValue simple;
    private final ActionSetting deleteAllFriends;
    private final StringSetSetting savedFriendsSetting;
+   private final StringSetSetting savedClanFriends;
    public final Set savedFriendsCache = new HashSet();
    public boolean autoUnfriendTriggered = false;
    public boolean friendsLoaded = false;
@@ -49,6 +52,7 @@ public class MidClick extends Module implements ClickListener, TickListener {
       this.simple = (BooleanValue)new BooleanValue(this, "Simple", false).markVisualOnly();
       this.deleteAllFriends = (ActionSetting)new ActionSetting(this, "DeleteAllFriends", this::clearAllFriends).markVisualOnly();
       this.savedFriendsSetting = (StringSetSetting)((StringSetSetting)new StringSetSetting(this, "Friends").withChangeListener(this::reloadFriendsFromSetting)).markVisualOnly();
+      this.savedClanFriends = (StringSetSetting)new StringSetSetting(this, "ClanFriends").markVisualOnly();
    }
 
    @Override
@@ -72,6 +76,15 @@ public class MidClick extends Module implements ClickListener, TickListener {
       this.friends.clear();
       this.savedFriendsSetting.clear();
       this.savedFriendsCache.clear();
+      this.savedClanFriends.clear();
+   }
+
+   public boolean addClanFriend(String tag) {
+      return this.savedClanFriends.getSet().add(tag.toLowerCase(Locale.ROOT));
+   }
+
+   public boolean removeClanFriend(String tag) {
+      return this.savedClanFriends.remove(tag.toLowerCase(Locale.ROOT));
    }
 
    public boolean isFriend(Entity entity) {
@@ -80,13 +93,36 @@ public class MidClick extends Module implements ClickListener, TickListener {
 
    public boolean isFriend(String name, boolean ignoreOnline) {
       if (this.isToggled()) {
-         return this.reverse.getValue() != this.friends.contains(name);
+         return this.reverse.getValue() != (this.friends.contains(name) || this.isClanFriend(name));
       }
       return false;
    }
 
    public boolean isFriend(String name) {
       return this.isFriend(name, false);
+   }
+
+   private boolean isClanFriend(String name) {
+      if (this.savedClanFriends.size() == 0) {
+         return false;
+      }
+
+      NetHandlerPlayClient connection = mc.getNetHandler();
+      return connection != null && mc.theWorld != null && !mc.thePlayer.getName().equals(name)
+         && this.isClanFriend(connection.getPlayerInfo(name));
+   }
+
+   private boolean isClanFriend(NetworkPlayerInfo info) {
+      if (info == null || this.savedClanFriends.size() == 0) {
+         return false;
+      }
+
+      String name = info.getGameProfile().getName();
+      String display = info.getDisplayName() != null
+         ? info.getDisplayName().getUnformattedText()
+         : ScorePlayerTeam.formatPlayerName(info.getPlayerTeam(), name);
+      ClanTag clanTag = ClanTag.find(display, name);
+      return clanTag != null && this.savedClanFriends.contains(clanTag.getTag().toLowerCase(Locale.ROOT));
    }
 
    @Override
@@ -141,6 +177,7 @@ public class MidClick extends Module implements ClickListener, TickListener {
          String playerName = info.getGameProfile().getName();
          if (!mc.thePlayer.getName().equals(playerName)
             && !this.friends.contains(playerName)
+            && !this.isClanFriend(info)
             && (!ClientManagers.moduleManager.teams.isToggled() || !ClientManagers.moduleManager.teams.isTeammateName(playerName))) {
             hasNonFriendOpponent = true;
             break;

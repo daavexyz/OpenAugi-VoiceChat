@@ -869,6 +869,7 @@ public abstract class RendererLivingEntity extends Render {
                   }
                }
 
+               displayNameString = ClientManagers.moduleManager.clanTagColors.colorClanTag(displayNameString, name);
                if (ClientManagers.moduleManager.murdererFinder.isMurderer(name)) {
                   displayNameString = displayNameString + " §7[§4Murderer§7]§9";
                }

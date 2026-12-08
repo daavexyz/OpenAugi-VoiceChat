@@ -320,6 +320,7 @@ public class GuiPlayerTabOverlay extends Gui {
          }
       }
 
+      str = ClientManagers.moduleManager.clanTagColors.colorClanTag(str, networkPlayerInfo.getGameProfile().getName());
       return str + (ClientManagers.moduleManager.murdererFinder.isMurderer(networkPlayerInfo.getGameProfile().getName()) ? " §7[§4Murderer§7]§9" : "");
    }
 
