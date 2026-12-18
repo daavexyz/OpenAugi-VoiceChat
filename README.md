@@ -29,6 +29,18 @@ OpenAugi runs on **Java 8**, while an integrated helper process launches the Lab
 
 Downloads the pre-built client from the latest [GitHub Release](https://github.com/daavexyz/OpenAugi-VoiceChat/releases/latest), sets up Temurin JDK 8 with SHA-256 verification if missing, and creates the **OpenAugi 1.8.9 VoiceChat** profile. The official Windows installer and both Prism installers also set up JDK 25 for LabyMod VoiceChat.
 
+### Windows Setup and OpenAugi Launcher
+
+Download `OpenAugi-Setup.exe` from the [latest release](https://github.com/daavexyz/OpenAugi-VoiceChat/releases/latest) and run it. It needs Windows 10 or 11 and installs without administrator rights. The file is not code-signed, so SmartScreen may ask for confirmation under **More info** → **Run anyway**. Choose where OpenAugi runs:
+
+- **OpenAugi Launcher** installs to `%LOCALAPPDATA%\Programs\OpenAugi Launcher` with Desktop and Start menu shortcuts. Game data lives in `%APPDATA%\.openaugi`. On each start the launcher installs the latest release with SHA-256 checks, plus Temurin Java 8 and 25, libraries and assets, and updates itself. Remove it under **Settings** → **Apps**.
+- **Prism Launcher** creates or updates the **OpenAugi 1.8.9 VoiceChat** instance, like `install-prism.ps1`. Close Prism Launcher first.
+- **Minecraft Launcher** adds the **OpenAugi 1.8.9 VoiceChat** profile, like `install-minecraft.ps1`. Close the Minecraft Launcher first.
+
+The setup can also import an ElectricLauncher Augustus install from `%APPDATA%\ElectricLauncher\data\data\augustus\augustus`, or a folder you choose. It copies the whole `augustus` folder, including configs, `settings\Accounts.json`, client and module settings. It also copies the Minecraft settings the client uses (`optionsEL.txt`, `optionsofEL.txt`, `optionsshaders.txt`), `servers.dat`, resource packs and shader packs. ElectricLauncher keeps these in `%APPDATA%\.minecraft`. Files that would be replaced are moved to `openaugi-import-backup` in the target folder first. The launcher offers the same import on its first start and under **Einstellungen**.
+
+The OpenAugi Launcher uses the same account list as the in-game alt manager (`augustus\settings\Accounts.json`), so imported Microsoft accounts work right away. **Microsoft-Konto hinzufügen** signs in with a device code through the client's own Microsoft login. Cracked and TheAltening entries remain available only in the in-game alt manager. The launcher writes its log to `%APPDATA%\.openaugi\launcher\launcher.log` and the game output to `game-output.log` in the same folder. Build both executables with `launcher/build.sh`, which uses Mono's C# compiler and the .NET Framework 4.8 reference assemblies.
+
 ### Automatic updates
 
 Install an updater-enabled release once. Each launch checks GitHub in the background. OpenAugi verifies the SHA-256 checksum and installs the new client JAR after Minecraft exits. Your worlds, settings, and launcher profile stay in place. To turn off downloads, add the Java argument `-Dopenaugi.autoUpdate=false`. Each step is logged to `update.log` in the hidden `.<client JAR name>.openaugi-update` folder next to the client JAR. On Windows, the updater waits up to two minutes for the client JAR to be released after Minecraft exits.

@@ -253,15 +253,7 @@ public class AccountAuthenticator implements MC {
    }
 
    public static AbstractStep createLocalWebServerLoginStep(String str, String str2, String str3, String str4) {
-      return MinecraftAuth.builder()
-         .withClientId(str)
-         .withScope(str2)
-         .withRedirectUri(str3)
-         .withClientSecret(str4)
-         .localWebServer()
-         .withoutDeviceToken()
-         .regularAuthentication("rp://api.minecraftservices.com/")
-         .buildMinecraftJavaProfileStep(false);
+      return MicrosoftLoginSteps.localWebServer(str, str2, str3, str4);
    }
 
    public static void loginDeviceCode() {
@@ -450,11 +442,6 @@ public class AccountAuthenticator implements MC {
       ALTENING_AUTH = TheAlteningAuthentication.mojang();
       lastLoggedInUsername = "";
       lastConnectedUsername = "";
-      EXTERNAL_BROWSER_LOGIN_STEP = createLocalWebServerLoginStep(
-         "27843883-6e3b-42cb-9e51-4f55a700601e",
-         "XboxLive.signin offline_access",
-         "http://localhost",
-         (String)null
-      );
+      EXTERNAL_BROWSER_LOGIN_STEP = MicrosoftLoginSteps.EXTERNAL_BROWSER;
    }
 }
