@@ -2,7 +2,7 @@ package net.augustus.voicechat;
 
 import com.mojang.authlib.GameProfile;
 import net.augustus.render.RenderUtil;
-import net.augustus.ui.theme.LiquidGlass;
+import net.augustus.ui.theme.ModernUi;
 import net.augustus.ui.theme.UiTheme;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.entity.AbstractClientPlayer;
@@ -557,7 +557,7 @@ public final class VoiceChatScreen extends GuiScreen {
                 labyMute != null || draft.backend == VoiceChatSettings.Backend.OFF, false);
         int statusWidth = panelWidth - 166;
         drawString(fontRendererObj, fit(fontRendererObj, status, statusWidth), left + 16, top + 21, statusColor);
-        int divider = UiTheme.isModern() ? LiquidGlass.DIVIDER : BORDER;
+        int divider = UiTheme.isModern() ? ModernUi.DIVIDER : BORDER;
         drawRect(left, top + 56, right, top + 57, divider);
         drawRect(left, top + 184, right, top + 185, divider);
 
@@ -604,8 +604,8 @@ public final class VoiceChatScreen extends GuiScreen {
         int searchRight = playerSearch.xPosition + playerSearch.getWidth() + PLAYER_SEARCH_PADDING;
         int outline = playerSearch.isFocused() ? ACTIVE_TEXT : BORDER;
         if (UiTheme.isModern()) {
-            LiquidGlass.control(left, searchTop, searchRight, searchTop + 18, 7,
-                    playerSearch.isFocused() ? LiquidGlass.SELECTED : LiquidGlass.CONTROL);
+            ModernUi.control(left, searchTop, searchRight, searchTop + 18, 7,
+                    playerSearch.isFocused() ? ModernUi.SELECTED : ModernUi.CONTROL);
         } else {
             RenderUtil.drawRoundedRect(left, searchTop, searchRight, searchTop + 18, 3, 9, outline);
             RenderUtil.drawRoundedRect(left + 1, searchTop + 1, searchRight - 1, searchTop + 17, 2, 9, CONTROL);
@@ -677,7 +677,7 @@ public final class VoiceChatScreen extends GuiScreen {
 
     static void drawPanel(Minecraft minecraft, int x, int y, int width, int height) {
         if (UiTheme.isModern()) {
-            LiquidGlass.panel(x, y, x + width, y + height, 12, LiquidGlass.captureBackdrop(minecraft));
+            ModernUi.panel(x, y, x + width, y + height, 12, ModernUi.captureBackdrop(minecraft));
             return;
         }
         RenderUtil.drawRoundedRect(x, y, x + width, y + height, 6, 9, BORDER);
@@ -784,9 +784,9 @@ public final class VoiceChatScreen extends GuiScreen {
                     && mouseY >= yPosition && mouseY < yPosition + height;
             mouseDragged(minecraft, mouseX, mouseY);
             if (UiTheme.isModern()) {
-                int fill = enabled && hovered ? LiquidGlass.HOVER
-                        : enabled && (selected || primary) ? LiquidGlass.SELECTED : LiquidGlass.CONTROL;
-                LiquidGlass.control(xPosition, yPosition, xPosition + width, yPosition + height, 6, fill);
+                int fill = enabled && hovered ? ModernUi.HOVER
+                        : enabled && (selected || primary) ? ModernUi.SELECTED : ModernUi.CONTROL;
+                ModernUi.control(xPosition, yPosition, xPosition + width, yPosition + height, 6, fill);
             } else {
                 int fill = enabled && primary ? (hovered ? 0xFFB7F1C9 : ACTIVE_TEXT)
                         : enabled && hovered ? HOVER : selected ? SELECTED : CONTROL;
@@ -799,7 +799,7 @@ public final class VoiceChatScreen extends GuiScreen {
             FontRenderer font = minecraft.fontRendererObj;
             String label = fit(font, displayString, width - 10);
             int color = UiTheme.isModern()
-                    ? !enabled ? LiquidGlass.MUTED : primary || selected ? LiquidGlass.ACCENT : LiquidGlass.TEXT
+                    ? !enabled ? ModernUi.MUTED : primary || selected ? ModernUi.ACCENT : ModernUi.TEXT
                     : primary ? PANEL : selected && enabled ? ACTIVE_TEXT : enabled ? TEXT : SECONDARY_TEXT;
             font.drawString(label, xPosition + (width - font.getStringWidth(label)) / 2,
                     yPosition + (height - 8) / 2, color);

@@ -2,7 +2,7 @@ package net.augustus.ui.notifications;
 
 import net.augustus.Augustus;
 import net.augustus.render.RenderUtil;
-import net.augustus.ui.theme.LiquidGlass;
+import net.augustus.ui.theme.ModernUi;
 import net.augustus.ui.theme.UiTheme;
 import net.augustus.modules.render.Notifications;
 import net.augustus.utils.TimeHelper;
@@ -39,7 +39,7 @@ public class HudNotification implements MC {
       );
       boolean modern = UiTheme.isModern();
       if (modern) {
-         LiquidGlass.panel(0, 0, this.width, NOTIFICATION_HEIGHT, 5, false);
+         ModernUi.panel(0, 0, this.width, NOTIFICATION_HEIGHT, 5, false);
       } else {
          RenderUtil.drawRect(0, 0, this.width, 25, -2147483648);
       }

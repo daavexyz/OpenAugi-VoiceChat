@@ -9,7 +9,6 @@ import net.augustus.render.RenderUtil;
 import net.augustus.settings.BlurShadowSettings;
 import net.augustus.ui.UiIconResources;
 import net.augustus.ui.config.ConfigSystemPanel;
-import net.augustus.ui.theme.LiquidGlass;
 import net.augustus.ui.theme.UiTheme;
 import net.augustus.utils.audio.ClientSounds;
 import net.augustus.utils.render.BlurShadowManager;
@@ -23,6 +22,8 @@ import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.gui.ScaledResolution;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.util.MathHelper;
+import org.lwjgl.input.Keyboard;
+import org.lwjgl.input.Mouse;
 
 public class ClickGuiScreen extends GuiScreen {
    private static final int VOICE_CHAT = 42100;
@@ -37,6 +38,9 @@ public class ClickGuiScreen extends GuiScreen {
    public static boolean configEditable = true;
    private final ConfigSystemPanel configPanel;
    public static boolean protectedConfigCreator = false;
+   private ModernClickGui modernView;
+   private boolean modernLayout;
+   private boolean modernOpened;
 
    private boolean isMouseOver(int n, int n2, int n3, int n4, int n5, int n6) {
       return n5 >= n && n6 >= n2 && n5 < n + n3 && n6 < n2 + n4;
@@ -44,6 +48,11 @@ public class ClickGuiScreen extends GuiScreen {
 
    @Override
    public void handleKeyboardInput() throws IOException {
+      if (this.modernLayout) {
+         this.configPanel.handleKeyboardInput();
+         super.handleKeyboardInput();
+         return;
+      }
       this.mainWindow.handleKeyboardInput();
       this.configPanel.handleKeyboardInput();
       super.handleKeyboardInput();
@@ -51,6 +60,12 @@ public class ClickGuiScreen extends GuiScreen {
 
    @Override
    public void keyTyped(char typedChar, int keyCode) throws IOException {
+      if (this.modernLayout) {
+         if (!this.modern().keyTyped(typedChar, keyCode)) {
+            super.keyTyped(typedChar, keyCode);
+         }
+         return;
+      }
       if ((!this.mainWindow.selectedModule.isBindingKey() || keyCode != 1) && (keyCode != 28 && keyCode != 156 && keyCode != 1 || !this.mainWindow.getSettingsPanel().isAnySettingFocused())) {
          super.keyTyped(typedChar, keyCode);
       }
@@ -71,6 +86,11 @@ public class ClickGuiScreen extends GuiScreen {
    public void initGui() {
       super.initGui();
       this.allowUserInput = true;
+      this.modernLayout = UiTheme.isModern();
+      if (this.modernLayout) {
+         this.initModern();
+         return;
+      }
       this.buttonList.add(new GuiButton(VOICE_CHAT, this.width - 92, 6, 86, 20, "Voice Chat"));
       this.buttonList.add(new GuiButton(UI_THEME, 6, 6, 90, 20, "Design: " + UiTheme.current().label()));
       if (this.mainWindow.getX() < 0 || this.mainWindow.getY() < 0 || this.configPanel.getX() < 0 || this.configPanel.getY() < 0) {
@@ -86,6 +106,13 @@ public class ClickGuiScreen extends GuiScreen {
 
    @Override
    public void drawScreen(int mouseX, int mouseY, float partialTicks) {
+      if (this.modernLayout != UiTheme.isModern()) {
+         this.switchLayout();
+      }
+      if (this.modernLayout) {
+         this.drawModern(mouseX, mouseY, partialTicks);
+         return;
+      }
       this.glStateSaver.setAlpha(false);
       TextFieldComponent.anyFieldFocused = false;
       BlurShadowManager.disableGuiLayer();
@@ -93,14 +120,6 @@ public class ClickGuiScreen extends GuiScreen {
       if (this.mainWindow.isVisible() || this.configPanel.isVisible()) {
          RenderGuiBackgroundListener.postRenderGuiBackground(this);
       }
-
-      boolean modern = UiTheme.isModern();
-      if (modern) {
-         this.drawGradientRect(0, 0, this.width, this.height, 0x30091321, 0x54071422);
-      }
-      boolean backdrop = modern && LiquidGlass.captureBackdrop(this.mc);
-      this.mainWindow.setGlassBackdrop(backdrop);
-      this.configPanel.setGlassBackdrop(backdrop);
 
       GlStateManager.pushMatrix();
       GlStateManager.scale(1.0 / (double)sr.getScaleFactor(), 1.0 / (double)sr.getScaleFactor(), 1.0);
@@ -113,9 +132,7 @@ public class ClickGuiScreen extends GuiScreen {
       this.centerX = (int)((float)this.framebufferWidth / 2.0F);
       this.centerY = (int)((float)this.framebufferHeight / 2.0F);
       byte b = 6;
-      if (!this.mainWindow.isFullScreen() && !this.configPanel.isFullScreen() && modern) {
-         this.drawGlassDock(mouseX, mouseY, backdrop);
-      } else if (!this.mainWindow.isFullScreen() && !this.configPanel.isFullScreen()) {
+      if (!this.mainWindow.isFullScreen() && !this.configPanel.isFullScreen()) {
          BlurShadowManager.enableOneShotPass(ClientManagers.moduleManager.clickGui.clickGui.isBlurActive(), ClientManagers.moduleManager.clickGui.clickGui.isShadowActive());
          Color color = new Color(40, 39, 39, MathHelper.clamp_int((int)ClientManagers.moduleManager.clickGui.alpha.getValue(), 0, 255));
          BlurShadowManager.submitRenderTask(false, shaderRenderPass -> this.renderDockBackgroundPass(b, shaderRenderPass));
@@ -219,39 +236,14 @@ public class ClickGuiScreen extends GuiScreen {
 
    @Override
    public void mouseClickMove(int mouseX, int mouseY, int clickedMouseButton, long timeSinceLastClick) {
+      if (this.modernLayout) {
+         this.modern().mouseClickMove(mouseX, mouseY, clickedMouseButton, timeSinceLastClick);
+         super.mouseClickMove(mouseX, mouseY, clickedMouseButton, timeSinceLastClick);
+         return;
+      }
       this.mainWindow.mouseClickMove(mouseX, mouseY, clickedMouseButton, timeSinceLastClick);
       this.configPanel.mouseClickMove(mouseX, mouseY, clickedMouseButton, timeSinceLastClick);
       super.mouseClickMove(mouseX, mouseY, clickedMouseButton, timeSinceLastClick);
-   }
-
-   private void drawGlassDock(int mouseX, int mouseY, boolean backdrop) {
-      LiquidGlass.panel(this.centerX - 49, 3, this.centerX + 49, 43, 14, backdrop);
-      for (int index = 0; index < 2; index++) {
-         int left = index == 0 ? this.centerX - 49 : this.centerX + 1;
-         int iconX = index == 0 ? this.centerX - 26 : this.centerX + 23;
-         ClickGuiWindow window = index == 0 ? this.mainWindow : this.configPanel;
-         boolean hovered = this.isMouseOver(left, 0, 42, 43, mouseX, mouseY)
-            && !this.isOverWindow(this.mainWindow, mouseX, mouseY) && !this.isOverWindow(this.configPanel, mouseX, mouseY);
-         int fill = hovered ? LiquidGlass.HOVER : window.isVisible() ? LiquidGlass.SELECTED : LiquidGlass.CONTROL;
-         LiquidGlass.control(iconX - 18, 8, iconX + 18, 38, 9, fill);
-         int color = window.isVisible() ? LiquidGlass.ACCENT : LiquidGlass.TEXT;
-         if (index == 0) {
-            for (int row = 0; row < 2; row++) {
-               for (int column = 0; column < 2; column++) {
-                  int x = iconX - 7 + column * 8;
-                  int y = 16 + row * 8;
-                  RenderUtil.drawRoundedRect(x, y, x + 6, y + 6, 1, 4, color);
-               }
-            }
-         } else {
-            RenderUtil.drawRoundedRectOutline(iconX - 8, 18, iconX + 8, 29, 2, 4, 1, color);
-            RenderUtil.drawLine(iconX - 7, 16, iconX - 1, 16, 1, color);
-         }
-      }
-   }
-
-   private boolean isOverWindow(ClickGuiWindow window, int mouseX, int mouseY) {
-      return window.isVisible() && this.isMouseOver(window.getX(), window.getY(), window.getWidth(), window.getHeight(), mouseX, mouseY);
    }
 
    private void renderDockBackgroundPass(int n, ShaderRenderPass shaderRenderPass) {
@@ -280,6 +272,10 @@ public class ClickGuiScreen extends GuiScreen {
 
    @Override
    public void mouseClicked(int mouseX, int mouseY, int mouseButton) throws IOException {
+      if (this.modernLayout) {
+         this.modern().mouseClicked(mouseX, mouseY, mouseButton);
+         return;
+      }
       UiTheme previousTheme = UiTheme.current();
       super.mouseClicked(mouseX, mouseY, mouseButton);
       if (this.mc.currentScreen != this || UiTheme.current() != previousTheme) {
@@ -385,6 +381,9 @@ public class ClickGuiScreen extends GuiScreen {
    public void updateScreen() {
       super.updateScreen();
       this.mainWindow.updatePanel();
+      if (this.modernLayout) {
+         this.modern().tick();
+      }
    }
 
    public ClickGuiScreen() {
@@ -405,6 +404,11 @@ public class ClickGuiScreen extends GuiScreen {
 
    @Override
    public void mouseReleased(int mouseX, int mouseY, int state) {
+      if (this.modernLayout) {
+         this.modern().mouseReleased(mouseX, mouseY, state);
+         super.mouseReleased(mouseX, mouseY, state);
+         return;
+      }
       this.mainWindow.mouseReleased(mouseX, mouseY, state);
       this.configPanel.mouseReleased(mouseX, mouseY, state);
       super.mouseReleased(mouseX, mouseY, state);
@@ -412,8 +416,85 @@ public class ClickGuiScreen extends GuiScreen {
 
    @Override
    public void onGuiClosed() {
+      if (this.modernView != null) {
+         this.modernView.close();
+      }
+      this.modernOpened = false;
+      Keyboard.enableRepeatEvents(false);
       this.mainWindow.onClose();
       super.onGuiClosed();
+   }
+
+   @Override
+   public void handleMouseInput() throws IOException {
+      super.handleMouseInput();
+      if (this.modernLayout && this.mc.currentScreen == this) {
+         int wheel = Mouse.getEventDWheel();
+         if (wheel != 0) {
+            this.modern().mouseWheel(wheel);
+         }
+      }
+   }
+
+   // ------------------------------------------------------------------ Modern design
+
+   private ModernClickGui modern() {
+      if (this.modernView == null) {
+         this.modernView = new ModernClickGui(this, this.mainWindow, this.configPanel);
+      }
+      return this.modernView;
+   }
+
+   private void initModern() {
+      Keyboard.enableRepeatEvents(true);
+      if (this.configPanel.getX() < 0 || this.configPanel.getY() < 0) {
+         this.configPanel.resetWindow(this.configPanel.getName());
+         this.configPanel.setVisible(false);
+      }
+      this.activeWindow = null;
+      if (!this.modernOpened) {
+         this.modernOpened = true;
+         this.modern().open();
+      }
+      GuiScreen.NO_TOGGLE_SCREENS.add(Minecraft.getMinecraft().currentScreen);
+   }
+
+   private void drawModern(int mouseX, int mouseY, float partialTicks) {
+      this.glStateSaver.setAlpha(false);
+      TextFieldComponent.anyFieldFocused = false;
+      BlurShadowManager.disableGuiLayer();
+      try {
+         this.modern().draw(this.mc, mouseX, mouseY, partialTicks);
+         // GuiMove must not walk while the search or an options field takes keys.
+         TextFieldComponent.anyFieldFocused |= this.modern().isTyping();
+      } finally {
+         BlurShadowManager.enableGuiLayer();
+         this.glStateSaver.restoreAlpha();
+      }
+   }
+
+   /** Rebuilds the screen after the design changed while it was open. */
+   private void switchLayout() {
+      if (this.modernView != null) {
+         this.modernView.close();
+      }
+      this.modernOpened = false;
+      Keyboard.enableRepeatEvents(false);
+      this.buttonList.clear();
+      this.initGui();
+   }
+
+   void closeModern() {
+      this.mc.displayGuiScreen(null);
+   }
+
+   void openVoiceChat() {
+      this.mc.displayGuiScreen(new VoiceChatScreen(this));
+   }
+
+   void useLegacyDesign() {
+      UiTheme.LEGACY.select();
+      this.switchLayout();
    }
 
 }

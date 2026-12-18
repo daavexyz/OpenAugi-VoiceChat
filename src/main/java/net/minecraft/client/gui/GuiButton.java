@@ -5,7 +5,8 @@ import net.augustus.modules.Module;
 import net.augustus.modules.misc.ClientSettings;
 import net.augustus.ClientManagers;
 import net.augustus.render.RenderUtil;
-import net.augustus.ui.theme.LiquidGlass;
+import net.augustus.ui.theme.ModernFont;
+import net.augustus.ui.theme.ModernUi;
 import net.augustus.ui.theme.UiTheme;
 import net.augustus.utils.render.ColorUtil;
 import net.augustus.Augustus;
@@ -65,15 +66,23 @@ public class GuiButton extends Gui {
 
             if (UiTheme.isModern()) {
                float hover = this.enabled ? (float)this.hoverColorAnimation.getEasedProgress() : 0.0F;
-               int fill = ColorUtil.lerpRgba(LiquidGlass.CONTROL, LiquidGlass.HOVER, hover);
-               LiquidGlass.control(this.xPosition, this.yPosition, this.xPosition + this.width,
-                  this.yPosition + this.height, 7, fill);
+               int fill = this.enabled ? ColorUtil.lerpRgba(ModernUi.BUTTON, ModernUi.BUTTON_HOVER, hover) : ModernUi.BUTTON_DISABLED;
+               int border = ColorUtil.lerpRgba(ModernUi.BORDER, 0x38FFFFFF, hover);
+               ModernUi.outlined(this.xPosition, this.yPosition, this.xPosition + this.width,
+                  this.yPosition + this.height, 6, fill, border);
                GlStateManager.enableBlend();
                this.mouseDragged(mc, n, n2);
-               int textColor = this.enabled ? LiquidGlass.TEXT : LiquidGlass.MUTED;
-               mc.fontRendererObj.drawString(this.displayString,
-                  this.xPosition + (this.width - mc.fontRendererObj.getStringWidth(this.displayString)) / 2,
-                  this.yPosition + (this.height - 8) / 2, textColor);
+               int textColor = this.enabled ? ModernUi.TEXT : ModernUi.FAINT;
+               if (this.displayString.indexOf('\u00a7') >= 0) {
+                  // Formatting codes need the vanilla renderer.
+                  mc.fontRendererObj.drawString(this.displayString,
+                     this.xPosition + (this.width - mc.fontRendererObj.getStringWidth(this.displayString)) / 2,
+                     this.yPosition + (this.height - 8) / 2, textColor);
+               } else {
+                  ModernFont font = ModernFont.regular(10, new ScaledResolution(mc).getScaleFactor());
+                  font.drawCentered(font.fit(this.displayString, this.width - 8), this.xPosition + this.width / 2.0F,
+                     this.yPosition + this.height / 2.0F, textColor);
+               }
                return;
             }
 

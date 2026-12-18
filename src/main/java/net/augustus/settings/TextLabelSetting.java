@@ -32,6 +32,10 @@ public class TextLabelSetting extends Setting {
       return this.renderedHeight;
    }
 
+   public String getText() {
+      return this.text;
+   }
+
    public void setText(String str) {
       this.text = str;
       int n = 1;

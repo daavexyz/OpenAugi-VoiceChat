@@ -16,11 +16,13 @@ public class TextInputSetting extends Setting {
    private int labelWidth;
    private final TextFieldComponent textField;
    private long lastClickTimeMs;
+   private final boolean hidden;
 
    public TextInputSetting(Module module, String str, String str2, boolean flag, SettingGroup doubleValue) {
        super(module, doubleValue, str);
       this.labelWidth = -1;
       this.lastClickTimeMs = 0L;
+      this.hidden = flag;
       this.textField = new TextFieldComponent(str2, flag ? StringInputMode.HIDDEN : StringInputMode.DEFAULT);
       this.n = (StringProperty)new StringProperty(this, "N", str2, str2).withOnValueChanged(obj -> this.setTextFieldValue((String)obj));
       if (module != null && !(module instanceof Dummy)) {
@@ -135,4 +137,8 @@ public class TextInputSetting extends Setting {
       this.textField.setText(textFieldValue);
    }
 
+   /** True for password-like inputs whose text must be masked. */
+   public boolean isHidden() {
+      return this.hidden;
+   }
 }

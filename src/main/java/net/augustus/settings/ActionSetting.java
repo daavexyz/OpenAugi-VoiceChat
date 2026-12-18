@@ -84,5 +84,16 @@ public class ActionSetting extends Setting {
       this.action = runnable;
    }
 
+   /** Runs the action like a click on it, with the same 50 ms debounce. */
+   public boolean runAction() {
+      long currentTimeMs = System.currentTimeMillis();
+      if (currentTimeMs - this.lastClickTimeMs > 50L) {
+         this.lastClickTimeMs = currentTimeMs;
+         this.action.run();
+         return true;
+      }
+      return false;
+   }
+
 
 }

@@ -6,7 +6,7 @@ import net.augustus.font.CustomFontUtil;
 import net.augustus.font.FontManager;
 import net.augustus.render.RenderUtil;
 import net.augustus.settings.BlurShadowSettings;
-import net.augustus.ui.theme.LiquidGlass;
+import net.augustus.ui.theme.ModernUi;
 import net.augustus.ui.theme.UiTheme;
 import net.augustus.settings.property.BooleanProperty;
 import net.augustus.settings.property.IntegerProperty;
@@ -152,29 +152,29 @@ public class ClickGuiWindow extends AbstractFeature implements MC {
       int width = this.getWidth();
       int height = this.getHeight();
       int radius = this.isFullScreen() ? 0 : 14;
-      LiquidGlass.panel(0, 0, width, height, radius, this.glassBackdrop);
-      RenderUtil.drawRect(1, 29, width - 1, 30, LiquidGlass.DIVIDER);
-      FontManager.rubikBold32.drawVerticallyCenteredStringFixed(this.title, 14, 0, 30, LiquidGlass.TEXT);
+      ModernUi.panel(0, 0, width, height, radius, this.glassBackdrop);
+      RenderUtil.drawRect(1, 29, width - 1, 30, ModernUi.DIVIDER);
+      FontManager.rubikBold32.drawVerticallyCenteredStringFixed(this.title, 14, 0, 30, ModernUi.TEXT);
 
       for (int index = 0; index < 3; index++) {
          int start = width - 138 + index * 46;
          int x = start + 23;
          boolean hovered = this.isMouseOver(start, 0, 45, 30, mouseX, mouseY);
-         int fill = hovered ? (index == 2 ? 0x925E3248 : LiquidGlass.HOVER) : LiquidGlass.CONTROL;
-         LiquidGlass.control(x - 15, 5, x + 15, 25, 7, fill);
+         int fill = hovered ? (index == 2 ? 0x925E3248 : ModernUi.HOVER) : ModernUi.CONTROL;
+         ModernUi.control(x - 15, 5, x + 15, 25, 7, fill);
          if (index == 0) {
-            RenderUtil.drawLine(x - 4, 15, x + 4, 15, 1, LiquidGlass.TEXT);
+            RenderUtil.drawLine(x - 4, 15, x + 4, 15, 1, ModernUi.TEXT);
          } else if (index == 1) {
-            RenderUtil.drawRoundedRectOutline(x - 4, 11, x + 4, 19, 1, 4, 1, LiquidGlass.TEXT);
+            RenderUtil.drawRoundedRectOutline(x - 4, 11, x + 4, 19, 1, 4, 1, ModernUi.TEXT);
          } else {
-            RenderUtil.drawLine(x - 4, 11, x + 4, 19, 1, LiquidGlass.TEXT);
-            RenderUtil.drawLine(x + 4, 11, x - 4, 19, 1, LiquidGlass.TEXT);
+            RenderUtil.drawLine(x - 4, 11, x + 4, 19, 1, ModernUi.TEXT);
+            RenderUtil.drawLine(x + 4, 11, x - 4, 19, 1, ModernUi.TEXT);
          }
       }
 
       if (!this.isFullScreen()) {
-         RenderUtil.drawLine(width - 14, height - 5, width - 5, height - 14, 1, LiquidGlass.MUTED);
-         RenderUtil.drawLine(width - 10, height - 5, width - 5, height - 10, 1, LiquidGlass.MUTED);
+         RenderUtil.drawLine(width - 14, height - 5, width - 5, height - 14, 1, ModernUi.MUTED);
+         RenderUtil.drawLine(width - 10, height - 5, width - 5, height - 10, 1, ModernUi.MUTED);
       }
    }
 
