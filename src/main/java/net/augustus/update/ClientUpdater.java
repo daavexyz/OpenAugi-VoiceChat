@@ -14,15 +14,19 @@ import java.net.URI;
 import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.AccessDeniedException;
+import java.nio.file.DirectoryStream;
+import java.nio.file.FileSystemException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.Instant;
+import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.jar.JarFile;
@@ -39,6 +43,9 @@ public final class ClientUpdater {
     private static final Pattern DIGEST = Pattern.compile("sha256:([a-fA-F0-9]{64})");
     private static final long MAX_JAR_SIZE = 768L * 1024 * 1024;
     private static final int BUFFER_SIZE = 64 * 1024;
+    private static final long LOG_LIMIT = 256 * 1024;
+    // Windows can keep the JAR locked for a moment after the game exits (process teardown, antivirus, launcher).
+    private static final long INSTALL_WAIT_SECONDS = 120;
     private static FileLock clientLock;
 
     private ClientUpdater() {
@@ -96,6 +103,15 @@ public final class ClientUpdater {
                     Files.deleteIfExists(temp);
                 }
             }
+            deleteOldHelpers(state, helper);
+            Path log = state.resolve("update.log");
+            try {
+                if (Files.isRegularFile(log) && Files.size(log) > LOG_LIMIT) {
+                    Files.deleteIfExists(log);
+                }
+            } catch (IOException ignored) {
+                // Windows: a worker from an earlier start still has it open.
+            }
             Path bin = Paths.get(System.getProperty("java.home"), "bin");
             boolean windows = File.separatorChar == '\\';
             Path java = bin.resolve(windows ? "javaw.exe" : "java");
@@ -104,10 +120,27 @@ public final class ClientUpdater {
             }
             new ProcessBuilder(java.toString(), "-jar", helper.toString(), target.toString())
                     .redirectErrorStream(true)
-                    .redirectOutput(ProcessBuilder.Redirect.appendTo(state.resolve("update.log").toFile()))
+                    .redirectOutput(ProcessBuilder.Redirect.appendTo(log.toFile()))
                     .start();
         } catch (IOException | RuntimeException ex) {
-            System.err.println("[OpenAugi Update] Could not start: " + ex.getMessage());
+            System.err.println("[OpenAugi Update] Could not start: " + describe(ex));
+        }
+    }
+
+    /** Removes helpers of earlier releases; one that is still running stays until next time. */
+    private static void deleteOldHelpers(Path state, Path current) {
+        try (DirectoryStream<Path> helpers = Files.newDirectoryStream(state, "updater-*.jar")) {
+            for (Path helper : helpers) {
+                if (!helper.getFileName().equals(current.getFileName())) {
+                    try {
+                        Files.deleteIfExists(helper);
+                    } catch (IOException ignored) {
+                        // In use by a running worker.
+                    }
+                }
+            }
+        } catch (IOException ignored) {
+            // Cleanup only.
         }
     }
 
@@ -126,20 +159,61 @@ public final class ClientUpdater {
                 return;
             }
             Release release = fetchRelease(installed);
-            if (release != null) {
-                Path staged = state.resolve("download.jar");
-                try {
-                    download(release, staged);
-                    install(target, staged, installed, release.tag);
-                } finally {
-                    Files.deleteIfExists(staged);
-                }
+            Path staged = state.resolve("download.jar");
+            if (release == null) {
+                Files.deleteIfExists(staged);
+                return;
             }
+            if (isStaged(staged, release)) {
+                log("Using the already downloaded " + release.tag);
+            } else {
+                download(release, staged);
+            }
+            log("Downloaded " + release.tag + "; it is installed when the game closes");
+            // A failed install keeps the verified download for the next start.
+            install(target, staged, installed, release.tag);
+            Files.deleteIfExists(staged);
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
         } catch (IOException | RuntimeException ex) {
-            System.err.println("[OpenAugi Update] " + ex.getMessage());
+            log("Failed: " + describe(ex));
         }
+    }
+
+    private static void log(String message) {
+        System.out.println("[" + Instant.now() + "] [OpenAugi Update] " + message);
+    }
+
+    private static String describe(Throwable ex) {
+        return ex.getClass().getSimpleName() + ": " + ex.getMessage();
+    }
+
+    /** Whether a download from an earlier run is complete and matches the release. */
+    static boolean isStaged(Path staged, Release release) {
+        try {
+            if (!Files.isRegularFile(staged, LinkOption.NOFOLLOW_LINKS) || Files.size(staged) != release.size) {
+                return false;
+            }
+            MessageDigest sha256 = MessageDigest.getInstance("SHA-256");
+            try (InputStream input = Files.newInputStream(staged)) {
+                byte[] buffer = new byte[BUFFER_SIZE];
+                int read;
+                while ((read = input.read(buffer)) != -1) {
+                    sha256.update(buffer, 0, read);
+                }
+            }
+            return MessageDigest.isEqual(hex(release.digest), sha256.digest()) && release.tag.equals(releaseTag(staged));
+        } catch (IOException | NoSuchAlgorithmException | RuntimeException ex) {
+            return false;
+        }
+    }
+
+    private static byte[] hex(String digest) {
+        byte[] bytes = new byte[digest.length() / 2];
+        for (int i = 0; i < bytes.length; i++) {
+            bytes[i] = (byte) Integer.parseInt(digest.substring(i * 2, i * 2 + 2), 16);
+        }
+        return bytes;
     }
 
     private static Release fetchRelease(String installed) throws IOException {
@@ -231,7 +305,7 @@ public final class ClientUpdater {
     }
 
     private static void download(Release release, Path staged) throws IOException {
-        System.out.println("[OpenAugi Update] Downloading " + release.tag);
+        log("Downloading " + release.tag);
         HttpURLConnection connection = connect(release.url, "application/octet-stream");
         try (InputStream input = connection.getInputStream()) {
             saveDownload(input, staged, release);
@@ -252,10 +326,7 @@ public final class ClientUpdater {
         try (OutputStream output = Files.newOutputStream(staged, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)) {
             length = copy(input, output, release.size, sha256);
         }
-        byte[] expected = new byte[32];
-        for (int i = 0; i < expected.length; i++) {
-            expected[i] = (byte) Integer.parseInt(release.digest.substring(i * 2, i * 2 + 2), 16);
-        }
+        byte[] expected = hex(release.digest);
         if (length != release.size || !MessageDigest.isEqual(expected, sha256.digest()) || !release.tag.equals(releaseTag(staged))) {
             throw new IOException("Downloaded JAR failed size, SHA-256 or release validation");
         }
@@ -280,17 +351,28 @@ public final class ClientUpdater {
 
     static void install(Path target, Path staged, String installed, String next) throws IOException, InterruptedException {
         try (FileChannel active = openLock(stateDirectory(target).resolve(CLIENT_LOCK)); FileLock exclusive = active.lock()) {
-            for (int attempt = 0; attempt < 10; attempt++) {
-                if (!installed.equals(releaseTag(target))) {
-                    return;
-                }
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(INSTALL_WAIT_SECONDS);
+            boolean reported = false;
+            while (true) {
                 try {
+                    if (!installed.equals(releaseTag(target))) {
+                        log("Skipped " + next + " because the installed JAR changed");
+                        return;
+                    }
                     Files.move(staged, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-                    System.out.println("[OpenAugi Update] Installed " + next);
+                    log("Installed " + next);
                     return;
-                } catch (AccessDeniedException ex) {
-                    if (attempt == 9) {
+                } catch (NoSuchFileException ex) {
+                    throw ex;
+                } catch (FileSystemException ex) {
+                    // Windows: "being used by another process" (sharing violation) or "access denied" while the
+                    // game is still shutting down or another program reads the JAR. Linux never gets here.
+                    if (System.nanoTime() - deadline >= 0) {
                         throw ex;
+                    }
+                    if (!reported) {
+                        reported = true;
+                        log("Game JAR is still in use, retrying for up to " + INSTALL_WAIT_SECONDS + " s: " + describe(ex));
                     }
                     Thread.sleep(1000);
                 }

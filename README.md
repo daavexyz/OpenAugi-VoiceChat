@@ -31,7 +31,7 @@ Downloads the pre-built client from the latest [GitHub Release](https://github.c
 
 ### Automatic updates
 
-Install an updater-enabled release once. Each launch checks GitHub in the background. OpenAugi verifies the SHA-256 checksum and installs the new client JAR after Minecraft exits. Your worlds, settings, and launcher profile stay in place. To turn off downloads, add the Java argument `-Dopenaugi.autoUpdate=false`.
+Install an updater-enabled release once. Each launch checks GitHub in the background. OpenAugi verifies the SHA-256 checksum and installs the new client JAR after Minecraft exits. Your worlds, settings, and launcher profile stay in place. To turn off downloads, add the Java argument `-Dopenaugi.autoUpdate=false`. Each step is logged to `update.log` in the hidden `.<client JAR name>.openaugi-update` folder next to the client JAR. On Windows, the updater waits up to two minutes for the client JAR to be released after Minecraft exits.
 
 ### Official Minecraft Launcher (`.minecraft`)
 
@@ -102,7 +102,7 @@ Close Prism Launcher, then paste the full command below into PowerShell to updat
 
 ## Spotify Music Player
 
-Enable **Music Player** under **Render** in the ClickGUI, or use `.t MusicPlayer`. Start playback in the Spotify desktop app on the same computer. On Linux, install `playerctl` where the Minecraft process can run it. On Windows 10 version 1809 or later and Windows 11, the module reads the Windows media session through Windows PowerShell.
+Enable **Music Player** under **Render** in the ClickGUI, or use `.t MusicPlayer`. Start playback in the Spotify desktop app on the same computer. On Linux, install `playerctl` where the Minecraft process can run it. On Windows 10 version 1809 or later and Windows 11, the module reads the Windows media session through one background Windows PowerShell process, which stops with the game. If the HUD shows **Spotify media session unavailable**, check `logs/openaugi-music.log` in the game folder.
 
 Toggle the title, artist, album, cover, pause status, time and progress independently. The HUD's position, width, scale and colors are adjustable. Enable **Lyrics Sync** to look up timestamped lyrics on [LRCLIB](https://lrclib.net/docs) using the current track's metadata. **Lyrics Offset (s)** shifts the display earlier with positive values or later with negative values. A `~` before the time means the desktop session hasn't supplied a usable position. Playback time and lyrics are estimated from when the module first sees that track in this case.
 

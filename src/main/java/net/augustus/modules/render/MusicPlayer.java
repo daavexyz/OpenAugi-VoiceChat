@@ -2,6 +2,7 @@ package net.augustus.modules.render;
 
 import java.awt.Color;
 import java.awt.image.BufferedImage;
+import java.io.File;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -109,6 +110,7 @@ public final class MusicPlayer extends Module implements RenderListener {
       }
       SpotifyPlayback session = new SpotifyPlayback();
       session.setCoverEnabled(showCover.getValue());
+      session.setLogFile(new File(mc.mcDataDir, "logs/openaugi-music.log"));
       playback = session;
       worker = new ScheduledThreadPoolExecutor(3, task -> {
          Thread thread = new Thread(task, "OpenAugi Music Player");
@@ -116,7 +118,7 @@ public final class MusicPlayer extends Module implements RenderListener {
          return thread;
       });
       worker.setRemoveOnCancelPolicy(true);
-      worker.scheduleWithFixedDelay(session::poll, 0, session.isWindows() ? 2000 : 750, TimeUnit.MILLISECONDS);
+      worker.scheduleWithFixedDelay(session::poll, 0, 750, TimeUnit.MILLISECONDS);
    }
 
    @Override
@@ -124,6 +126,9 @@ public final class MusicPlayer extends Module implements RenderListener {
       if (worker != null) {
          worker.shutdownNow();
          worker = null;
+      }
+      if (playback != null) {
+         playback.close();
       }
       playback = null;
       clearLyrics();

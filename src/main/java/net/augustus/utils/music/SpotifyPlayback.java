@@ -4,9 +4,13 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
+import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.lang.management.ManagementFactory;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
@@ -29,9 +33,17 @@ public final class SpotifyPlayback {
    private volatile Snapshot current;
    private volatile String status = "Looking for Spotify...";
    private volatile boolean coverEnabled;
+   private volatile File logFile;
    private String windowsCommand;
-   private String windowsCoverTrack;
-   private String windowsCover;
+   private volatile Process windowsProcess;
+   private boolean windowsProcessCover;
+   private long windowsStartedAt;
+   private boolean windowsBackoff;
+   private long windowsRetryAt;
+   private int windowsFailures;
+   private boolean closed;
+   private Thread shutdownHook;
+   private volatile WindowsState windowsState;
 
    public boolean isWindows() {
       return os.startsWith("windows");
@@ -49,6 +61,26 @@ public final class SpotifyPlayback {
       coverEnabled = enabled;
    }
 
+   /** Where PowerShell errors of the Windows media session are appended. */
+   public void setLogFile(File file) {
+      logFile = file;
+   }
+
+   /** Stops the Windows media session helper. */
+   public synchronized void close() {
+      closed = true;
+      stopWindowsProcess();
+      Thread hook = shutdownHook;
+      shutdownHook = null;
+      if (hook != null && hook != Thread.currentThread()) {
+         try {
+            Runtime.getRuntime().removeShutdownHook(hook);
+         } catch (IllegalStateException shuttingDown) {
+            // The hook is running or about to run; it only repeats this cleanup.
+         }
+      }
+   }
+
    public void poll() {
       try {
          Sample sample;
@@ -61,6 +93,11 @@ public final class SpotifyPlayback {
             return;
          }
 
+         if (sample == CONNECTING) {
+            status = "Connecting to Spotify...";
+            current = null;
+            return;
+         }
          if (sample == null || sample.title.isEmpty() || "Stopped".equalsIgnoreCase(sample.status)
                || "Closed".equalsIgnoreCase(sample.status)) {
             status = "Waiting for Spotify";
@@ -90,7 +127,71 @@ public final class SpotifyPlayback {
          microsecondsToMillis(fields[5]), microsecondsToMillis(fields[6]), fields[7].trim());
    }
 
-   private Sample readWindows() throws IOException, InterruptedException {
+   /*
+    * Windows: one long-running PowerShell process prints one JSON line per second. Starting PowerShell for every
+    * poll was slow, and it never got EOF on stdin, so each query hung until the timeout.
+    */
+   private synchronized Sample readWindows() throws IOException {
+      if (closed) {
+         return null;
+      }
+      long now = System.nanoTime();
+      Process process = windowsProcess;
+      if (process != null && windowsProcessCover != coverEnabled) {
+         // The cover setting is passed at start, so restart with the new one.
+         stopWindowsProcess();
+         process = null;
+      } else if (process != null && !process.isAlive()) {
+         failWindows(now);
+         throw new IOException("Media session helper exited");
+      }
+      if (process == null) {
+         if (windowsBackoff && now - windowsRetryAt < 0) {
+            throw new IOException("Waiting before restarting the media session helper");
+         }
+         windowsBackoff = false;
+         startWindowsProcess(now);
+         return CONNECTING;
+      }
+
+      WindowsState state = windowsState;
+      if (state == null) {
+         if (now - windowsStartedAt > TimeUnit.SECONDS.toNanos(20)) {
+            failWindows(now);
+            throw new IOException("Media session helper did not answer");
+         }
+         return CONNECTING;
+      }
+      if (now - state.receivedAt > TimeUnit.SECONDS.toNanos(10)) {
+         failWindows(now);
+         throw new IOException("Media session helper stopped answering");
+      }
+      windowsFailures = 0;
+      if (state.error != null) {
+         throw new IOException(state.error);
+      }
+      Sample sample = state.sample;
+      if (sample != null && "Playing".equalsIgnoreCase(sample.status) && sample.positionMs > 0) {
+         long elapsed = TimeUnit.NANOSECONDS.toMillis(now - state.receivedAt);
+         long position = sample.positionMs + elapsed;
+         if (sample.durationMs > 0) {
+            position = Math.min(sample.durationMs, position);
+         }
+         sample = new Sample(sample.status, sample.id, sample.title, sample.artist, sample.album,
+            position, sample.durationMs, sample.cover);
+      }
+      return sample;
+   }
+
+   /** Stops the helper and waits 4, 8, 16 and then 30 seconds before the next start. */
+   private void failWindows(long now) {
+      stopWindowsProcess();
+      windowsFailures++;
+      windowsBackoff = true;
+      windowsRetryAt = now + TimeUnit.SECONDS.toNanos(Math.min(30L, 2L << Math.min(4, windowsFailures)));
+   }
+
+   private void startWindowsProcess(long now) throws IOException {
       if (windowsCommand == null) {
          try (InputStream script = SpotifyPlayback.class.getResourceAsStream("/assets/augustus/music/spotify-session.ps1")) {
             if (script == null) {
@@ -101,29 +202,115 @@ public final class SpotifyPlayback {
          }
       }
 
-      ProcessBuilder process = new ProcessBuilder("powershell.exe", "-NoLogo", "-NoProfile", "-NonInteractive",
+      ProcessBuilder builder = new ProcessBuilder("powershell.exe", "-NoLogo", "-NoProfile", "-NonInteractive",
          "-WindowStyle", "Hidden", "-EncodedCommand", windowsCommand);
-      process.environment().put("OPENAUGI_MUSIC_COVER", coverEnabled ? "1" : "0");
-      process.environment().put("OPENAUGI_MUSIC_COVER_TRACK", windowsCoverTrack == null ? "" : windowsCoverTrack);
-      String output = run(process, 4500);
-      if (output == null) {
-         throw new IOException("Windows media session query failed");
+      boolean cover = coverEnabled;
+      builder.environment().put("OPENAUGI_MUSIC_COVER", cover ? "1" : "0");
+      builder.environment().put("OPENAUGI_MUSIC_PARENT", currentProcessId());
+      // stderr carries CLIXML records, so it must not be mixed into the JSON on stdout.
+      builder.redirectError(errorLog());
+      windowsState = null;
+      windowsStartedAt = now;
+      windowsProcessCover = cover;
+      Process process = builder.start();
+      // PowerShell reads stdin until EOF before it runs the command.
+      process.getOutputStream().close();
+      windowsProcess = process;
+      if (shutdownHook == null) {
+         // Java does not end child processes on exit; the script also stops once the game process is gone.
+         shutdownHook = new Thread(this::close, "OpenAugi Music Session Shutdown");
+         Runtime.getRuntime().addShutdownHook(shutdownHook);
       }
-      if (output.isEmpty()) {
-         windowsCoverTrack = null;
-         windowsCover = null;
+      Thread reader = new Thread(() -> readWindowsOutput(process), "OpenAugi Music Session");
+      reader.setDaemon(true);
+      reader.start();
+   }
+
+   private ProcessBuilder.Redirect errorLog() {
+      File file = logFile;
+      if (file != null) {
+         try {
+            File parent = file.getAbsoluteFile().getParentFile();
+            if (parent != null) {
+               parent.mkdirs();
+            }
+            if (file.length() > 256 * 1024) {
+               file.delete();
+            }
+            return ProcessBuilder.Redirect.appendTo(file);
+         } catch (SecurityException ignored) {
+            // Fall through to discarding the output.
+         }
+      }
+      return ProcessBuilder.Redirect.to(new File("NUL"));
+   }
+
+   private void stopWindowsProcess() {
+      Process process = windowsProcess;
+      windowsProcess = null;
+      windowsState = null;
+      if (process != null) {
+         process.destroyForcibly();
+      }
+   }
+
+   private void readWindowsOutput(Process process) {
+      // The script sends a cover once per track; [0] is that track, [1] the Base64 image.
+      String[] cover = new String[2];
+      String lastError = null;
+      try (BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8))) {
+         String line;
+         while ((line = reader.readLine()) != null) {
+            if (windowsProcess != process) {
+               return;
+            }
+            WindowsState state = parseWindowsLine(line.trim(), cover);
+            if (state != null && state.error != null && !state.error.equals(lastError)) {
+               System.err.println("[OpenAugi Music] " + state.error);
+            }
+            lastError = state == null ? lastError : state.error;
+            if (state != null && windowsProcess == process) {
+               windowsState = state;
+            }
+         }
+      } catch (IOException | RuntimeException ignored) {
+         // The poll thread notices the dead process and restarts it.
+      }
+   }
+
+   static WindowsState parseWindowsLine(String line, String[] cover) {
+      if (!line.startsWith("{") || line.length() > PROCESS_LIMIT) {
          return null;
       }
-      JsonObject json = JsonParser.parseString(output).getAsJsonObject();
+      long now = System.nanoTime();
+      JsonObject json = JsonParser.parseString(line).getAsJsonObject();
+      if (json.has("error")) {
+         cover[0] = null;
+         cover[1] = null;
+         return new WindowsState(null, "Spotify media session error: " + json.get("error").getAsString(), now);
+      }
+      if (!json.has("id")) {
+         cover[0] = null;
+         cover[1] = null;
+         return new WindowsState(null, null, now);
+      }
       String track = json.get("id").getAsString();
       if (json.has("cover")) {
-         windowsCoverTrack = track;
-         windowsCover = json.get("cover").getAsString();
+         cover[0] = track;
+         cover[1] = json.get("cover").getAsString();
       }
-      String cover = track.equals(windowsCoverTrack) ? windowsCover : "";
-      return new Sample(json.get("status").getAsString(), track, json.get("title").getAsString(),
+      Sample sample = new Sample(json.get("status").getAsString(), track, json.get("title").getAsString(),
          json.get("artist").getAsString(), json.get("album").getAsString(),
-         json.get("position").getAsLong(), json.get("duration").getAsLong(), cover);
+         json.get("position").getAsLong(), json.get("duration").getAsLong(),
+         track.equals(cover[0]) ? cover[1] : "");
+      return new WindowsState(sample, null, now);
+   }
+
+   private static String currentProcessId() {
+      String name = ManagementFactory.getRuntimeMXBean().getName();
+      int at = name.indexOf('@');
+      String id = at > 0 ? name.substring(0, at) : "";
+      return id.matches("\\d{1,10}") ? id : "0";
    }
 
    private static long microsecondsToMillis(String value) {
@@ -243,7 +430,21 @@ public final class SpotifyPlayback {
       }
    }
 
-   private static final class Sample {
+   private static final Sample CONNECTING = new Sample("", "", "", "", "", 0, 0, "");
+
+   static final class WindowsState {
+      final Sample sample;
+      final String error;
+      final long receivedAt;
+
+      WindowsState(Sample sample, String error, long receivedAt) {
+         this.sample = sample;
+         this.error = error;
+         this.receivedAt = receivedAt;
+      }
+   }
+
+   static final class Sample {
       final String status, id, title, artist, album, cover;
       final long positionMs, durationMs;
 
