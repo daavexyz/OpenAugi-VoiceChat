@@ -55,7 +55,6 @@ import net.augustus.events.listeners.ClickListener;
 import net.augustus.events.listeners.WindowResizeListener;
 import net.augustus.render.GpuVendorDetector;
 import net.augustus.commands.impl.ClickerCommand;
-import net.augustus.utils.HolidayDetector;
 import net.augustus.utils.network.PacketFlushMarker;
 import net.augustus.events.EventKey;
 import net.augustus.ClientManagers;
@@ -102,7 +101,6 @@ import net.augustus.utils.input.ToggleUtil;
 import net.augustus.utils.player.SilentSlotManager;
 import net.augustus.events.listeners.InventoryCloseListener;
 import net.augustus.events.listeners.RayCastListener;
-import net.augustus.utils.ClientHoliday;
 import net.augustus.utils.rotation.Rotation;
 import net.augustus.utils.OSUtil;
 import net.minecraft.block.Block;
@@ -2617,7 +2615,6 @@ if (eventKey > 0) {
    }
 
    private void startGame() throws LWJGLException, IOException {
-      ClientHoliday clientHoliday = null, clientHoliday2 = null;
       File[] files = null;
       boolean flag = false, flag2 = false;
       boolean flag3;
@@ -2648,43 +2645,16 @@ if (this.gameSettings.overrideWidth > 0) {
       AbstractSkeletonRenderer.captureModelViewMatrix();
 
       try {
-         ClientHoliday currentHoliday = HolidayDetector.getCurrentHoliday();
-         if (currentHoliday == ClientHoliday.HALLOWEEN) {
-            this.audioPlayer.playResource("sounds/halloween.mp3");
-            this.audioPlayer.setVolume(0.6);
-            this.audioPlayer.setCycleCount(10);
-         } else if (currentHoliday == ClientHoliday.FIRST_APRIL) {
-            this.audioPlayer.playResource("sounds/start.mp3");
-            this.audioPlayer.setVolume(1.0);
-            this.audioPlayer.setCycleCount(10);
-         } else if (currentHoliday == ClientHoliday.CHRISTMAS_24) {
-            this.audioPlayer.playResource("sounds/christmas24.mp3");
-            this.audioPlayer.setVolume(1.0);
-            this.audioPlayer.setCycleCount(10);
-         } else if (currentHoliday == ClientHoliday.CHRISTMAS_25) {
-            this.audioPlayer.playResource("sounds/christmas25.mp3");
-            this.audioPlayer.setVolume(1.0);
-            this.audioPlayer.setCycleCount(10);
-         } else if (currentHoliday == ClientHoliday.CHRISTMAS_26) {
-            this.audioPlayer.playResource("sounds/christmas26.mp3");
-            this.audioPlayer.setVolume(1.0);
-            this.audioPlayer.setCycleCount(10);
-         } else if (currentHoliday == ClientHoliday.MINIMI) {
-            this.audioPlayer.playResource("sounds/hackersong.mp3");
-            this.audioPlayer.setVolume(1.0);
-            this.audioPlayer.setCycleCount(10);
-         } else {
-            File soundsDir = new File(ClientPaths.CLIENT_DIR + "/sounds");
-            ClientFileUtil.ensureDirectory(ClientPaths.CLIENT_DIR + "/sounds");
-            File[] soundFiles = soundsDir.listFiles();
-            if (soundFiles != null) {
-               for (File soundFile : soundFiles) {
-                  if (soundFile.getName().split("\\.")[0].equals("start")) {
-                     this.audioPlayer.playFile(soundFile.getAbsolutePath());
-                     this.audioPlayer.setVolume(0.6);
-                     this.audioPlayer.setCycleCount(10);
-                     break;
-                  }
+         File soundsDir = new File(ClientPaths.CLIENT_DIR + "/sounds");
+         ClientFileUtil.ensureDirectory(ClientPaths.CLIENT_DIR + "/sounds");
+         File[] soundFiles = soundsDir.listFiles();
+         if (soundFiles != null) {
+            for (File soundFile : soundFiles) {
+               if (soundFile.getName().split("\\.")[0].equals("start")) {
+                  this.audioPlayer.playFile(soundFile.getAbsolutePath());
+                  this.audioPlayer.setVolume(0.6);
+                  this.audioPlayer.setCycleCount(10);
+                  break;
                }
             }
          }
