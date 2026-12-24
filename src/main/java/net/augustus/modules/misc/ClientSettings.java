@@ -14,11 +14,7 @@ import net.augustus.settings.BooleanValue;
 import net.augustus.settings.DoubleValue;
 import net.augustus.settings.SettingGroup;
 import net.augustus.settings.StringValue;
-import net.augustus.utils.ClientHoliday;
-import net.augustus.utils.HolidayDetector;
-import net.augustus.utils.TimeHelper;
 import net.augustus.utils.audio.ClientSounds;
-import net.augustus.utils.math.DefaultRandomGenerator;
 import net.augustus.utils.network.ProxyEntry;
 import net.augustus.utils.render.BlurShadowManager;
 import net.minecraft.client.audio.PositionedSoundRecord;
@@ -59,9 +55,6 @@ public class ClientSettings extends Module implements TickListener, PacketListen
    public final BooleanValue tryFixingNametagsWithOptifineShaders;
    public final BooleanValue hideMainMenuAccountInfos;
    public final BooleanValue sideMainMenu;
-   private final TimeHelper holidaySoundTimer;
-   private long halloweenSoundDelay;
-   private long aprilFoolsSoundDelay;
    private boolean lastBlurState;
 
    public ClientSettings() {
@@ -94,9 +87,6 @@ public class ClientSettings extends Module implements TickListener, PacketListen
       this.tryFixingNametagsWithOptifineShaders = (BooleanValue)new BooleanValue(this, "Try fixing nametags with optifine shaders", true).markVisualOnly();
       this.hideMainMenuAccountInfos = (BooleanValue)new BooleanValue(this, "HideMainMenuAccountInfos", false).markVisualOnly();
       this.sideMainMenu = (BooleanValue)new BooleanValue(this, "SideMainMenu", true).markVisualOnly();
-      this.holidaySoundTimer = new TimeHelper();
-      this.halloweenSoundDelay = DefaultRandomGenerator.instance.nextLong(220000L, 400000L);
-      this.aprilFoolsSoundDelay = DefaultRandomGenerator.instance.nextLong(800000L, 1000000L);
       this.setToggled(true);
       EventManager.getEventBus().subscribe(40, this);
       EventManager.getEventBus().subscribe(26, this);
@@ -141,21 +131,6 @@ public class ClientSettings extends Module implements TickListener, PacketListen
    public void onLateTick() {
       EntityRenderer.shaderProgramSwitchEnabled = this.tryFixingRendermodulesWithOptifineShaders.getValue();
       EntityRenderer.shaderNameTagFix = this.tryFixingNametagsWithOptifineShaders.getValue();
-      if (HolidayDetector.getCurrentHoliday() == ClientHoliday.HALLOWEEN && mc.thePlayer != null) {
-         if (this.holidaySoundTimer.reached(this.halloweenSoundDelay)) {
-            ClientSounds.playSound(ClientSounds.AUGUSTUS_TEXTURE14);
-            this.halloweenSoundDelay = DefaultRandomGenerator.instance.nextLong(220000L, 500000L);
-            this.holidaySoundTimer.reset();
-         }
-      }
-
-      if (HolidayDetector.getCurrentHoliday() == ClientHoliday.FIRST_APRIL && mc.thePlayer != null) {
-         if (this.holidaySoundTimer.reached(this.aprilFoolsSoundDelay)) {
-            ClientSounds.playSound(ClientSounds.AUGUSTUS_TEXTURE12);
-            this.aprilFoolsSoundDelay = DefaultRandomGenerator.instance.nextLong(800000L, 1000000L);
-            this.holidaySoundTimer.reset();
-         }
-      }
    }
 
    @Override

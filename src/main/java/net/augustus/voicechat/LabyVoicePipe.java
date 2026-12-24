@@ -23,7 +23,7 @@ final class LabyVoicePipe {
     static final int FULL_VISIBILITY = 14;
     static final int REQUEST_MUTE_STATUS = 15;
     static final int AUDIO_SUBMITTED = 16;
-    static final int MAX_OPUS_SIZE = 1275;
+    static final int MAX_OPUS_SIZE = 1016;
     static final int MAX_FRAME_SIZE = Long.BYTES + MAX_OPUS_SIZE;
     static final int MAX_PLAYERS = 1024;
 

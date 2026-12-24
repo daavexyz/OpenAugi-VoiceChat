@@ -4,18 +4,14 @@ import com.google.common.base.Predicate;
 import net.minecraft.util.MovingObjectPosition;
 import com.google.common.collect.Iterables;
 import com.google.common.collect.Lists;
-import java.awt.image.BufferedImage;
-import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Random;
-import javax.imageio.ImageIO;
 import net.augustus.modules.render.AntiStrike;
 import net.augustus.utils.render.ShaderRenderPass;
 import net.augustus.utils.TextFormatUtil;
 import net.augustus.events.listeners.RenderListener;
 import net.augustus.settings.BlurShadowSettings;
-import net.augustus.utils.HolidayDetector;
 import net.augustus.ClientManagers;
 import net.augustus.render.RenderUtil;
 import net.augustus.utils.render.ColorUtil;
@@ -24,7 +20,6 @@ import net.augustus.Augustus;
 import net.augustus.events.RenderPassType;
 import net.augustus.ui.GuiIngameHook;
 import net.augustus.utils.player.SilentSlotManager;
-import net.augustus.utils.ClientHoliday;
 import net.minecraft.block.material.Material;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.GlStateManager;
@@ -32,7 +27,6 @@ import net.minecraft.client.renderer.RenderHelper;
 import net.minecraft.client.renderer.Tessellator;
 import net.minecraft.client.renderer.WorldRenderer;
 import net.minecraft.client.renderer.entity.RenderItem;
-import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.client.renderer.texture.TextureMap;
 import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
@@ -68,8 +62,6 @@ public class GuiIngame extends Gui {
    private static final ResourceLocation vignetteTexPath = new ResourceLocation("textures/misc/vignette.png");
    public static final ResourceLocation widgetsTexPath = new ResourceLocation("textures/gui/widgets.png");
    private static final ResourceLocation pumpkinBlurTexPath = new ResourceLocation("textures/misc/pumpkinblur.png");
-   private DynamicTexture halloweenPumpkinTexture = null;
-   private ResourceLocation halloweenPumpkinLocation = null;
    private final Random rand = new Random();
    private final Minecraft mc;
    private final RenderItem itemRenderer;
@@ -407,9 +399,7 @@ flag4 = false;
       }
 
       ItemStack stack = this.mc.thePlayer.inventory.armorItemInSlot(3);
-      if (HolidayDetector.getCurrentHoliday() == ClientHoliday.HALLOWEEN && this.mc.gameSettings.thirdPersonView == 0) {
-         this.renderHalloweenPumpkinOverlay(sr);
-      } else if (this.mc.gameSettings.thirdPersonView == 0 && stack != null && stack.getItem() == Item.getItemFromBlock(Blocks.pumpkin)) {
+      if (this.mc.gameSettings.thirdPersonView == 0 && stack != null && stack.getItem() == Item.getItemFromBlock(Blocks.pumpkin)) {
          this.renderPumpkinOverlay(sr);
       }
 
@@ -782,25 +772,6 @@ flag4 = false;
       }
    }
 
-   private void loadHalloweenPumpkinTexture() {
-      try {
-         InputStream resourceAsStream = this.getClass().getResourceAsStream("/assets/augustus/pumpkinblur.png");
-         if (resourceAsStream == null) {
-            return;
-         }
-
-         BufferedImage image = ImageIO.read(resourceAsStream);
-         resourceAsStream.close();
-         if (image == null) {
-            return;
-         }
-
-         this.halloweenPumpkinTexture = new DynamicTexture(image);
-         this.halloweenPumpkinLocation = this.mc.getTextureManager().getDynamicTextureLocation("halloween_pumpkin", this.halloweenPumpkinTexture);
-      } catch (Exception e) {
-      }
-   }
-
    public GuiSpectator getSpectatorGui() {
       return this.spectatorGui;
    }
@@ -1085,35 +1056,6 @@ flag4 = false;
       GlStateManager.enableDepth();
       GlStateManager.enableAlpha();
       GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
-   }
-
-   private void renderHalloweenPumpkinOverlay(ScaledResolution sr) {
-      if (this.halloweenPumpkinTexture == null) {
-         this.loadHalloweenPumpkinTexture();
-      }
-
-      if (this.halloweenPumpkinLocation == null) {
-         this.renderPumpkinOverlay(sr);
-      } else {
-         GlStateManager.disableDepth();
-         GlStateManager.depthMask(false);
-         GlStateManager.tryBlendFuncSeparate(770, 771, 1, 0);
-         GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
-         GlStateManager.disableAlpha();
-         this.mc.getTextureManager().bindTexture(this.halloweenPumpkinLocation);
-         Tessellator instance = Tessellator.getInstance();
-         WorldRenderer worldRenderer = instance.getWorldRenderer();
-         worldRenderer.begin(7, DefaultVertexFormats.POSITION_TEX);
-         worldRenderer.pos(0.0, (double)sr.getScaledHeight(), -90.0).tex(0.0, 1.0).endVertex();
-         worldRenderer.pos((double)sr.getScaledWidth(), (double)sr.getScaledHeight(), -90.0).tex(1.0, 1.0).endVertex();
-         worldRenderer.pos((double)sr.getScaledWidth(), 0.0, -90.0).tex(1.0, 0.0).endVertex();
-         worldRenderer.pos(0.0, 0.0, -90.0).tex(0.0, 0.0).endVertex();
-         instance.draw();
-         GlStateManager.depthMask(true);
-         GlStateManager.enableDepth();
-         GlStateManager.enableAlpha();
-         GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
-      }
    }
 
    public void renderVignette(float f, ScaledResolution sr) {

@@ -31,6 +31,11 @@ import static net.augustus.voicechat.VoiceChatDevices.STEREO;
 final class VoiceChatAudio {
     private static final Logger LOGGER = LogManager.getLogger("OpenAugi Voice Chat");
     private static final int FRAME_SAMPLES = 960;
+    private static final long FRAME_NANOS = TimeUnit.MILLISECONDS.toNanos(20);
+    private static final long MAX_CATCH_UP_NANOS = TimeUnit.MILLISECONDS.toNanos(100);
+    private static final long OUTPUT_IDLE_NANOS = TimeUnit.SECONDS.toNanos(10);
+    private static final int OUTPUT_BUFFER_FRAMES = 6;
+    private static final int OUTPUT_PREFILL_FRAMES = 3;
     private static final long SPEAKING_HOLD_NANOS = TimeUnit.MILLISECONDS.toNanos(550);
     private static final long VOICE_PRESENCE_HOLD_NANOS = TimeUnit.MINUTES.toNanos(5);
 
@@ -82,32 +87,113 @@ final class VoiceChatAudio {
         }
     }
 
-    private static final class Stream {
+    static final class Frame {
+        final Sound sound;
+        final boolean conceal;
+
+        Frame(Sound sound, boolean conceal) {
+            this.sound = sound;
+            this.conceal = conceal;
+        }
+    }
+
+    static final class Stream {
+        static final int MAX_PENDING = 64;
+        static final int MAX_GAP = 5;
+        static final long GAP_WAIT_NANOS = TimeUnit.MILLISECONDS.toNanos(20);
+
         final OpusDecoder decoder = new OpusDecoder(RATE, 1);
         final TreeMap<Long, Sound> pending = new TreeMap<>();
+        boolean started;
+        long nextSequence;
+        boolean gapActive;
+        boolean gapWaiting;
+        long gapSince;
         long lastReceived;
-        long lastPlayed = Long.MIN_VALUE;
+        Sound lastDecoded;
 
         Stream() throws OpusException {
         }
 
         void enqueue(Sound sound) {
-            lastReceived = System.nanoTime();
-            if (sound.sequence > lastPlayed) {
+            enqueue(sound, System.nanoTime());
+        }
+
+        void enqueue(Sound sound, long nowNanos) {
+            lastReceived = nowNanos;
+            if (!started) {
+                started = true;
+                nextSequence = sound.sequence;
                 pending.put(sound.sequence, sound);
-                if (pending.size() > 5) {
-                    pending.pollFirstEntry();
+                return;
+            }
+            if (sound.sequence < nextSequence) {
+                if (nextSequence - sound.sequence <= MAX_GAP) {
+                    return;
                 }
+                // Sender restarted its sequence numbers; resync instead of muting it forever.
+                decoder.resetState();
+                pending.clear();
+                gapActive = false;
+                gapWaiting = false;
+                gapSince = 0;
+                lastDecoded = null;
+                nextSequence = sound.sequence;
+                pending.put(sound.sequence, sound);
+                return;
+            }
+            pending.put(sound.sequence, sound);
+            if (pending.size() > MAX_PENDING) {
+                pending.pollLastEntry();
             }
         }
 
-        Sound next() {
-            Map.Entry<Long, Sound> entry = pending.pollFirstEntry();
-            if (entry == null) {
+        Frame next(long nowNanos) {
+            if (!started) {
                 return null;
             }
-            lastPlayed = entry.getKey();
-            return entry.getValue();
+            if (!pending.containsKey(nextSequence)) {
+                Map.Entry<Long, Sound> first = pending.firstEntry();
+                if (first == null) {
+                    gapActive = false;
+                    gapWaiting = false;
+                    gapSince = 0;
+                    return null;
+                }
+                if (!gapActive) {
+                    gapActive = true;
+                    gapWaiting = true;
+                    gapSince = nowNanos;
+                    return null;
+                }
+                if (gapWaiting) {
+                    if (nowNanos - gapSince < GAP_WAIT_NANOS) {
+                        return null;
+                    }
+                    gapWaiting = false;
+                }
+                if (first.getKey() - nextSequence > MAX_GAP) {
+                    decoder.resetState();
+                    gapActive = false;
+                    gapSince = 0;
+                    nextSequence = first.getKey();
+                } else {
+                    nextSequence++;
+                    return new Frame(lastDecoded, true);
+                }
+            }
+            Map.Entry<Long, Sound> entry = pending.pollFirstEntry();
+            Sound sound = entry.getValue();
+            nextSequence = sound.sequence + 1;
+            gapActive = false;
+            gapWaiting = false;
+            gapSince = 0;
+            if (sound.opus.length == 0) {
+                decoder.resetState();
+                return null;
+            }
+            lastDecoded = sound;
+            return new Frame(sound, false);
         }
     }
 
@@ -244,7 +330,7 @@ final class VoiceChatAudio {
                 }
                 String inputDevice = settings.microphone;
                 boolean musicEncoding = settings.musicEncoding;
-                try (VoiceChatDevices.MicrophoneInput input = VoiceChatDevices.microphone(inputDevice, pcm.length * 3)) {
+                try (VoiceChatDevices.MicrophoneInput input = VoiceChatDevices.microphone(inputDevice, pcm.length * 5)) {
                     VoiceChatEffects.Microphone effects = new VoiceChatEffects.Microphone();
                     OpusEncoder encoder = new OpusEncoder(RATE, 1, musicEncoding
                             ? OpusApplication.OPUS_APPLICATION_AUDIO : OpusApplication.OPUS_APPLICATION_VOIP);
@@ -316,82 +402,114 @@ final class VoiceChatAudio {
         short[] mono = new short[FRAME_SAMPLES];
         int[] mixed = new int[FRAME_SAMPLES * 2];
         byte[] stereo = new byte[mixed.length * 2];
+        byte[] silence = new byte[stereo.length];
         VoiceChatEffects.Playback effects = new VoiceChatEffects.Playback();
         String outputDevice = "";
         long nextOutputAttempt = System.nanoTime();
         long lastIndicatorCleanup = System.nanoTime();
+        long lastAudible = System.nanoTime();
+        long nextTick = System.nanoTime();
         try {
             while (!closed.getAsBoolean()) {
-                Sound first = incoming.poll(20, TimeUnit.MILLISECONDS);
-                if (first != null) {
-                    queue(streams, first);
-                    for (int count = 0; count < 255; count++) {
-                        Sound sound = incoming.poll();
-                        if (sound == null) {
-                            break;
-                        }
-                        queue(streams, sound);
+                long now = System.nanoTime();
+                long wait = nextTick - now;
+                if (wait > 0) {
+                    Sound arrived = incoming.poll(wait, TimeUnit.NANOSECONDS);
+                    if (arrived != null) {
+                        queue(streams, arrived);
+                        drainIncoming(streams);
+                    }
+                    if (System.nanoTime() - nextTick < 0) {
+                        continue;
                     }
                 }
 
+                now = System.nanoTime();
+                drainIncoming(streams);
+                if (now - nextTick > MAX_CATCH_UP_NANOS) {
+                    nextTick = now;
+                }
+                long tickTime = nextTick;
                 Arrays.fill(mixed, 0);
                 boolean playing = false;
                 Iterator<Stream> iterator = streams.values().iterator();
-                long now = System.nanoTime();
                 if (now - lastIndicatorCleanup > TimeUnit.SECONDS.toNanos(1)) {
-                    lastSpoken.values().removeIf(time -> now - time >= SPEAKING_HOLD_NANOS);
-                    voicePresence.values().removeIf(time -> now - time >= VOICE_PRESENCE_HOLD_NANOS);
-                    lastIndicatorCleanup = now;
+                    long cleanupNow = now;
+                    lastSpoken.values().removeIf(time -> cleanupNow - time >= SPEAKING_HOLD_NANOS);
+                    voicePresence.values().removeIf(time -> cleanupNow - time >= VOICE_PRESENCE_HOLD_NANOS);
+                    lastIndicatorCleanup = cleanupNow;
                 }
                 while (iterator.hasNext()) {
                     Stream stream = iterator.next();
-                    Sound sound = stream.next();
-                    if (sound != null) {
-                        playing |= mix(stream, sound, mono, mixed);
-                    } else if (now - stream.lastReceived > TimeUnit.SECONDS.toNanos(1)) {
+                    Frame frame = stream.next(tickTime);
+                    if (frame != null) {
+                        playing |= mix(stream, frame, mono, mixed);
+                    } else if (stream.pending.isEmpty() && now - stream.lastReceived > TimeUnit.SECONDS.toNanos(1)) {
                         iterator.remove();
                     }
                 }
+
                 VoiceChatSettings current = settings;
                 if (!outputDevice.equals(current.speaker)) {
-                    if (speakers != null) {
-                        speakers.close();
-                        speakers = null;
-                    }
+                    closeSpeaker();
                     outputDevice = current.speaker;
                     nextOutputAttempt = now;
                 }
-                if (playing && current.speakerVolume > 0 && !closed.getAsBoolean()
-                        && (speakers != null || now - nextOutputAttempt >= 0)) {
-                    if (speakers == null) {
-                        outputDevice = current.speaker;
-                        try {
-                            SourceDataLine output = VoiceChatDevices.speaker(outputDevice);
-                            speakers = output;
-                            if (closed.getAsBoolean()) {
-                                return;
+                if (playing) {
+                    lastAudible = now;
+                }
+                if (current.speakerVolume <= 0 || now - lastAudible > OUTPUT_IDLE_NANOS) {
+                    closeSpeaker();
+                }
+                if (speakers == null && playing && current.speakerVolume > 0 && !closed.getAsBoolean()
+                        && now - nextOutputAttempt >= 0) {
+                    try {
+                        SourceDataLine output = VoiceChatDevices.speaker(outputDevice);
+                        speakers = output;
+                        if (closed.getAsBoolean()) {
+                            return;
+                        }
+                        output.open(STEREO, stereo.length * OUTPUT_BUFFER_FRAMES);
+                        for (int i = 0; i < OUTPUT_PREFILL_FRAMES; i++) {
+                            output.write(silence, 0, silence.length);
+                        }
+                        output.start();
+                        outputUnavailable = false;
+                    } catch (LineUnavailableException | RuntimeException ex) {
+                        closeSpeaker();
+                        nextOutputAttempt = now + TimeUnit.SECONDS.toNanos(2);
+                        if (!closed.getAsBoolean() && settings.speaker.equals(outputDevice)) {
+                            if (!outputUnavailable) {
+                                LOGGER.warn("Could not open the selected speaker", ex);
                             }
-                            output.open(STEREO, stereo.length * 3);
-                            output.start();
-                            outputUnavailable = false;
-                        } catch (LineUnavailableException | IllegalArgumentException | SecurityException ex) {
-                            if (speakers != null) {
-                                speakers.close();
-                                speakers = null;
-                            }
-                            nextOutputAttempt = now + TimeUnit.SECONDS.toNanos(2);
-                            if (!closed.getAsBoolean() && settings.speaker.equals(outputDevice)) {
-                                if (!outputUnavailable) {
-                                    LOGGER.warn("Could not open the selected speaker", ex);
-                                }
-                                outputUnavailable = true;
-                            }
-                            continue;
+                            outputUnavailable = true;
                         }
                     }
-                    effects.process(mixed, stereo, current);
-                    speakers.write(stereo, 0, stereo.length);
                 }
+                SourceDataLine output = speakers;
+                if (output != null) {
+                    effects.process(mixed, stereo, current);
+                    RuntimeException failure = null;
+                    try {
+                        if (output.write(stereo, 0, stereo.length) != stereo.length) {
+                            failure = new IllegalStateException("Speaker write failed");
+                        }
+                    } catch (RuntimeException ex) {
+                        failure = ex;
+                    }
+                    if (failure != null) {
+                        closeSpeaker();
+                        nextOutputAttempt = now + TimeUnit.SECONDS.toNanos(2);
+                        if (!closed.getAsBoolean() && settings.speaker.equals(outputDevice)) {
+                            if (!outputUnavailable) {
+                                LOGGER.warn("Could not write to the selected speaker", failure);
+                            }
+                            outputUnavailable = true;
+                        }
+                    }
+                }
+
+                nextTick += FRAME_NANOS;
             }
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
@@ -400,10 +518,22 @@ final class VoiceChatAudio {
                 LOGGER.warn("Voice chat playback stopped", ex);
             }
         } finally {
-            SourceDataLine output = speakers;
-            if (output != null) {
-                output.close();
-            }
+            closeSpeaker();
+        }
+    }
+
+    private void drainIncoming(Map<UUID, Stream> streams) throws OpusException {
+        Sound sound;
+        while ((sound = incoming.poll()) != null) {
+            queue(streams, sound);
+        }
+    }
+
+    private void closeSpeaker() {
+        SourceDataLine output = speakers;
+        speakers = null;
+        if (output != null) {
+            output.close();
         }
     }
 
@@ -419,16 +549,20 @@ final class VoiceChatAudio {
         stream.enqueue(sound);
     }
 
-    private boolean mix(Stream stream, Sound sound, short[] samples, int[] mixed) {
-        if (sound.opus.length == 0) {
+    private boolean mix(Stream stream, Frame frame, short[] samples, int[] mixed) {
+        Sound sound = frame.sound;
+        int count;
+        try {
+            if (frame.conceal) {
+                count = stream.decoder.decode((byte[]) null, 0, 0, samples, 0, FRAME_SAMPLES, false);
+            } else {
+                count = stream.decoder.decode(sound.opus, 0, sound.opus.length, samples, 0, FRAME_SAMPLES, false);
+            }
+        } catch (OpusException ex) {
             stream.decoder.resetState();
             return false;
         }
-        int count;
-        try {
-            count = stream.decoder.decode(sound.opus, 0, sound.opus.length, samples, 0, FRAME_SAMPLES, false);
-        } catch (OpusException ex) {
-            stream.decoder.resetState();
+        if (sound == null) {
             return false;
         }
         double volume = settings.playerAudio(sound.sender).gain();
@@ -475,9 +609,6 @@ final class VoiceChatAudio {
         if (input != null) {
             input.close();
         }
-        SourceDataLine output = speakers;
-        if (output != null) {
-            output.close();
-        }
+        closeSpeaker();
     }
 }
