@@ -1,6 +1,7 @@
 package net.augustus.ui.account;
 
 import net.augustus.Augustus;
+import net.augustus.modules.fun.skinderp.MinecraftSkinUploader;
 import net.augustus.utils.MinotarAvatarCache;
 import net.augustus.utils.audio.ClientSounds;
 import net.augustus.utils.input.KeyboardInputUtil;
@@ -15,7 +16,9 @@ import com.mojang.authlib.yggdrasil.YggdrasilAuthenticationService;
 import com.mojang.authlib.yggdrasil.YggdrasilUserAuthentication;
 import java.awt.Color;
 import java.awt.Desktop;
+import java.awt.image.BufferedImage;
 import java.io.File;
+import java.io.IOException;
 import java.net.HttpURLConnection;
 import java.net.Proxy;
 import java.net.URI;
@@ -31,6 +34,7 @@ import net.minecraft.util.Session;
 import net.raphimc.minecraftauth.MinecraftAuth;
 import net.raphimc.minecraftauth.step.AbstractStep;
 import net.raphimc.minecraftauth.step.java.StepMCProfile;
+import net.raphimc.minecraftauth.step.java.StepMCToken;
 import net.raphimc.minecraftauth.step.java.StepPlayerCertificates;
 import net.raphimc.minecraftauth.step.java.session.StepFullJavaSession;
 import net.raphimc.minecraftauth.step.msa.StepCredentialsMsaCode;
@@ -434,6 +438,148 @@ public class AccountAuthenticator implements MC {
       String str, String str2, String str3, StepPlayerCertificates.PlayerCertificates playerCertificates, AccountEntry accountEntry
    ) {
       PacketThreadUtil.runOnMainThread(() -> applySession(str, str2, str3, playerCertificates, accountEntry));
+   }
+
+   public static boolean supportsSkinChange(AccountEntry accountEntry) {
+      if (accountEntry == null || accountEntry.getLoginType() == null) {
+         return false;
+      }
+      AccountLoginType type = accountEntry.getLoginType();
+      return type == AccountLoginType.MICROSOFT_ACCESS_TOKEN || MicrosoftLoginSteps.forType(type) != null;
+   }
+
+   private static String resolveMicrosoftSkinToken(AccountEntry accountEntry, boolean forceRefresh) throws Exception {
+      if (!supportsSkinChange(accountEntry)) {
+         throw new IllegalStateException("Only Microsoft accounts can change skins.");
+      }
+
+      AccountLoginType type = accountEntry.getLoginType();
+      Session activeSession = mc.getSession();
+      boolean isCurrentSession = activeSession != null && activeSession.getAccountEntry() == accountEntry;
+
+      if (!forceRefresh && isCurrentSession && activeSession.getToken() != null && !activeSession.getToken().isEmpty()) {
+         return activeSession.getToken();
+      }
+
+      JsonObject accountData = accountEntry.getAccountData();
+      if (type == AccountLoginType.MICROSOFT_ACCESS_TOKEN) {
+         if (accountData != null && accountData.has("Token") && !accountData.get("Token").isJsonNull()) {
+            String token = accountData.get("Token").getAsString();
+            if (!token.isEmpty()) {
+               return token;
+            }
+         }
+         throw new IllegalStateException("This access-token account has no saved token.");
+      }
+
+      @SuppressWarnings("unchecked")
+      AbstractStep<?, StepFullJavaSession.FullJavaSession> step =
+         (AbstractStep<?, StepFullJavaSession.FullJavaSession>)MicrosoftLoginSteps.forType(type);
+      if (step == null || accountData == null) {
+         throw new IllegalStateException("This account has no saved Microsoft login.");
+      }
+
+      StepFullJavaSession.FullJavaSession savedSession = step.fromJson(accountData);
+      StepMCProfile.MCProfile savedProfile = savedSession.getMcProfile();
+      StepMCToken.MCToken savedToken = savedProfile != null ? savedProfile.getMcToken() : null;
+      if (!forceRefresh && savedToken != null && !savedToken.isExpired() && savedToken.getAccessToken() != null && !savedToken.getAccessToken().isEmpty()) {
+         return savedToken.getAccessToken();
+      }
+
+      if (forceRefresh && savedProfile != null && savedToken != null) {
+         StepMCToken.MCToken expiredToken = new StepMCToken.MCToken(
+            savedToken.getAccessToken(),
+            savedToken.getTokenType(),
+            0L,
+            savedToken.getXblXsts()
+         );
+         StepMCProfile.MCProfile expiredProfile = new StepMCProfile.MCProfile(
+            savedProfile.getId(),
+            savedProfile.getName(),
+            savedProfile.getSkinUrl(),
+            expiredToken
+         );
+         savedSession = new StepFullJavaSession.FullJavaSession(expiredProfile, savedSession.getPlayerCertificates());
+      }
+
+      StepFullJavaSession.FullJavaSession refreshed = step.refresh(MinecraftAuth.createHttpClient(), savedSession);
+      StepMCProfile.MCProfile refreshedProfile = refreshed.getMcProfile();
+      String refreshedToken = refreshedProfile.getMcToken().getAccessToken();
+      accountEntry.updateAccountCredentials(step.toJson(refreshed), refreshedProfile.getName());
+      accountEntry.setWorking(true);
+      Augustus.getInstance().getConfigManager().saveAllAsync();
+
+      if (isCurrentSession) {
+         mc.addScheduledTask(() -> {
+            Session current = mc.getSession();
+            if (current != null && current.getAccountEntry() == accountEntry) {
+               mc.setSession(new Session(
+                  refreshedProfile.getName(),
+                  refreshedProfile.getId().toString(),
+                  refreshedToken,
+                  "msn",
+                  refreshed.getPlayerCertificates(),
+                  accountEntry
+               ));
+            }
+         });
+      }
+      return refreshedToken;
+   }
+
+   public static MinecraftSkinUploader.SkinData fetchAccountSkin(AccountEntry accountEntry) throws Exception {
+      String token = resolveMicrosoftSkinToken(accountEntry, false);
+      try {
+         return MinecraftSkinUploader.fetchAccountSkin(token);
+      } catch (MinecraftSkinUploader.UnauthorizedException e) {
+         if (MicrosoftLoginSteps.forType(accountEntry.getLoginType()) != null) {
+            String refreshedToken = resolveMicrosoftSkinToken(accountEntry, true);
+            return MinecraftSkinUploader.fetchAccountSkin(refreshedToken);
+         }
+         throw e;
+      }
+   }
+
+   public static MinecraftSkinUploader.UploadResult changeAccountSkin(
+      AccountEntry accountEntry, byte[] pngBytes, String variant, String filename
+   ) {
+      if (!supportsSkinChange(accountEntry)) {
+         return MinecraftSkinUploader.UploadResult.fail(400, false, false, "Only Microsoft accounts can change skins.");
+      }
+
+      String token;
+      try {
+         token = resolveMicrosoftSkinToken(accountEntry, false);
+      } catch (Exception e) {
+         return MinecraftSkinUploader.UploadResult.fail(401, true, false, "Account auth failed: " + e.getMessage());
+      }
+
+      MinecraftSkinUploader.UploadResult result = MinecraftSkinUploader.uploadSkinBytes(token, pngBytes, variant, filename);
+      if (result.unauthorized && MicrosoftLoginSteps.forType(accountEntry.getLoginType()) != null) {
+         try {
+            String refreshedToken = resolveMicrosoftSkinToken(accountEntry, true);
+            result = MinecraftSkinUploader.uploadSkinBytes(refreshedToken, pngBytes, variant, filename);
+         } catch (Exception e) {
+            return MinecraftSkinUploader.UploadResult.fail(401, true, false, "Failed to refresh account session: " + e.getMessage());
+         }
+      }
+
+      if (result.success) {
+         try {
+            BufferedImage skinImage = MinecraftSkinUploader.decodeAndValidateSkin(pngBytes);
+            MinotarAvatarCache.updateAvatarFromSkin(accountEntry.getUsername(), skinImage);
+         } catch (IOException ignored) {
+         }
+
+         mc.addScheduledTask(() -> {
+            Session current = mc.getSession();
+            if (current != null && current.getAccountEntry() == accountEntry && mc.thePlayer != null && mc.thePlayer.getPlayerInfo() != null) {
+               mc.thePlayer.getPlayerInfo().playerTexturesLoaded = false;
+               mc.thePlayer.getPlayerInfo().loadPlayerTextures();
+            }
+         });
+      }
+      return result;
    }
 
 

@@ -68,6 +68,7 @@ public class AccountManagerScreen extends ClientMenuTab {
    private AccountEntry selectedAccount;
    public static final ScrollBar scrollBar;
    private GuiPasswordField passwordField;
+   private GuiButton changeSkinButton;
 
    @Override
    public void mouseClickMove(int mouseX, int mouseY, int clickedMouseButton, long timeSinceLastClick) {
@@ -177,6 +178,21 @@ public class AccountManagerScreen extends ClientMenuTab {
       }
    }
 
+   private void onChangeSkinClick(GuiButton button) {
+      if (this.selectedAccount == null) {
+         this.setStatus("Select an account first!", Color.RED);
+         AccountAuthenticator.playFailureSound();
+         return;
+      }
+      if (!AccountAuthenticator.supportsSkinChange(this.selectedAccount)) {
+         this.setStatus("Only Microsoft accounts can change skins!", Color.RED);
+         AccountAuthenticator.playFailureSound();
+         return;
+      }
+      GuiScreen returnScreen = this.mc.currentScreen != null ? this.mc.currentScreen : this;
+      this.openScreen(new AccountSkinScreen(returnScreen, this.selectedAccount));
+   }
+
    private static void loginClipboardEasyMc(String str) {
       AccountAuthenticator.loginEasyMc(str);
    }
@@ -200,8 +216,14 @@ public class AccountManagerScreen extends ClientMenuTab {
          accountEntry.refreshServerIcons(map);
       }
 
-      Color green = Color.GREEN;
-      this.setStatus("Waiting...", green);
+      if (this.selectedAccount != null && !accounts.contains(this.selectedAccount)) {
+         this.selectedAccount = null;
+      }
+
+      if (ClientMenuTab.getStatusText(this) == null) {
+         Color green = Color.GREEN;
+         this.setStatus("Waiting...", green);
+      }
       ScaledResolution sr = new ScaledResolution(this.mc);
       int n = (int)Math.max(118.0F, Math.min((float)sr.getScaledWidth() / 2.0F - 100.0F - 20.0F, 150.0F));
       this.emailOrTokenField = this.addTextField((byte)104, (byte)54, n, (byte)20);
@@ -246,6 +268,7 @@ public class AccountManagerScreen extends ClientMenuTab {
       this.addButton((byte)104, (short)229, n, (byte)20, "External browser login", guiButtonClickHandler6);
       GuiButtonClickHandler guiButtonClickHandler7 = button7 -> this.onDeleteSelectedClick(button7);
       this.addButton((byte)104, (short)254, n, (byte)20, "Delete selected Alt", guiButtonClickHandler7);
+      this.changeSkinButton = this.addButton(104, 279, n, 20, "Change skin", button -> this.onChangeSkinClick(button));
       StringBuilder sb = new StringBuilder().append("Remove invalid: ");
       String str12;
       if (!(Boolean)this.removeInvalidAccounts.getValue()) {
@@ -255,7 +278,7 @@ public class AccountManagerScreen extends ClientMenuTab {
          str12 = "§aTrue";
       }
 
-      this.addButton((byte)104, (short)279, n, (byte)20, sb.append(str12).toString(), button8 -> this.onToggleRemoveInvalidClick(button8));
+      this.addButton((byte)104, (short)304, n, (byte)20, sb.append(str12).toString(), button8 -> this.onToggleRemoveInvalidClick(button8));
       GuiButtonClickHandler guiButtonClickHandler9 = button9 -> {
          try {
             Desktop.getDesktop().browse(new URI("https://alts.fernan.club/"));
@@ -263,7 +286,7 @@ public class AccountManagerScreen extends ClientMenuTab {
             e2.printStackTrace();
          }
       };
-      this.addButton((byte)104, (short)304, n, (byte)20, "§cFernan's Altshop", guiButtonClickHandler9);
+      this.addButton((byte)104, (short)329, n, (byte)20, "§cFernan's Altshop", guiButtonClickHandler9);
       int n2 = this.width - 5;
       int height2 = this.height;
       int width2 = this.width;
@@ -403,6 +426,9 @@ public class AccountManagerScreen extends ClientMenuTab {
    @Override
    public void drawContent(int n, int n2, float f) {
       super.drawContent(n, n2, f);
+      if (this.changeSkinButton != null) {
+         this.changeSkinButton.enabled = this.selectedAccount != null;
+      }
       FontRenderer fontRendererObj2 = this.fontRendererObj;
       ScaledResolution sr = new ScaledResolution(this.mc);
       int n3 = sr.getScaledWidth() - 102;

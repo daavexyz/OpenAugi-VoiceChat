@@ -280,6 +280,13 @@ public class AccountEntry implements MC {
       this.lastLoginTime = System.currentTimeMillis();
    }
 
+   public synchronized void updateAccountCredentials(JsonObject json, String str) {
+      this.accountData = json;
+      if (str != null && !str.isEmpty()) {
+         this.username = str;
+      }
+   }
+
    public int getRenderY() {
       return this.renderY;
    }
