@@ -527,24 +527,32 @@ public class AccountAuthenticator implements MC {
       return refreshedToken;
    }
 
-   public static MinecraftSkinUploader.SkinData fetchAccountSkin(AccountEntry accountEntry) throws Exception {
+   public static MinecraftSkinUploader.AccountAppearance fetchAccountAppearance(AccountEntry accountEntry) throws Exception {
       String token = resolveMicrosoftSkinToken(accountEntry, false);
       try {
-         return MinecraftSkinUploader.fetchAccountSkin(token);
+         return MinecraftSkinUploader.fetchAccountAppearance(token);
       } catch (MinecraftSkinUploader.UnauthorizedException e) {
          if (MicrosoftLoginSteps.forType(accountEntry.getLoginType()) != null) {
             String refreshedToken = resolveMicrosoftSkinToken(accountEntry, true);
-            return MinecraftSkinUploader.fetchAccountSkin(refreshedToken);
+            return MinecraftSkinUploader.fetchAccountAppearance(refreshedToken);
          }
          throw e;
       }
    }
 
-   public static MinecraftSkinUploader.UploadResult changeAccountSkin(
-      AccountEntry accountEntry, byte[] pngBytes, String variant, String filename
+   public static MinecraftSkinUploader.SkinData fetchAccountSkin(AccountEntry accountEntry) throws Exception {
+      MinecraftSkinUploader.AccountAppearance appearance = fetchAccountAppearance(accountEntry);
+      if (appearance.skin == null) {
+         throw new IOException("No active skin found.");
+      }
+      return appearance.skin;
+   }
+
+   private static MinecraftSkinUploader.UploadResult executeAccountUpdate(
+      AccountEntry accountEntry, java.util.function.Function<String, MinecraftSkinUploader.UploadResult> action
    ) {
       if (!supportsSkinChange(accountEntry)) {
-         return MinecraftSkinUploader.UploadResult.fail(400, false, false, "Only Microsoft accounts can change skins.");
+         return MinecraftSkinUploader.UploadResult.fail(400, false, false, "Only Microsoft accounts can be customized.");
       }
 
       String token;
@@ -554,23 +562,17 @@ public class AccountAuthenticator implements MC {
          return MinecraftSkinUploader.UploadResult.fail(401, true, false, "Account auth failed: " + e.getMessage());
       }
 
-      MinecraftSkinUploader.UploadResult result = MinecraftSkinUploader.uploadSkinBytes(token, pngBytes, variant, filename);
+      MinecraftSkinUploader.UploadResult result = action.apply(token);
       if (result.unauthorized && MicrosoftLoginSteps.forType(accountEntry.getLoginType()) != null) {
          try {
             String refreshedToken = resolveMicrosoftSkinToken(accountEntry, true);
-            result = MinecraftSkinUploader.uploadSkinBytes(refreshedToken, pngBytes, variant, filename);
+            result = action.apply(refreshedToken);
          } catch (Exception e) {
             return MinecraftSkinUploader.UploadResult.fail(401, true, false, "Failed to refresh account session: " + e.getMessage());
          }
       }
 
       if (result.success) {
-         try {
-            BufferedImage skinImage = MinecraftSkinUploader.decodeAndValidateSkin(pngBytes);
-            MinotarAvatarCache.updateAvatarFromSkin(accountEntry.getUsername(), skinImage);
-         } catch (IOException ignored) {
-         }
-
          mc.addScheduledTask(() -> {
             Session current = mc.getSession();
             if (current != null && current.getAccountEntry() == accountEntry && mc.thePlayer != null && mc.thePlayer.getPlayerInfo() != null) {
@@ -580,6 +582,26 @@ public class AccountAuthenticator implements MC {
          });
       }
       return result;
+   }
+
+   public static MinecraftSkinUploader.UploadResult changeAccountSkin(
+      AccountEntry accountEntry, byte[] pngBytes, String variant, String filename
+   ) {
+      MinecraftSkinUploader.UploadResult result = executeAccountUpdate(
+         accountEntry, token -> MinecraftSkinUploader.uploadSkinBytes(token, pngBytes, variant, filename)
+      );
+      if (result.success) {
+         try {
+            BufferedImage skinImage = MinecraftSkinUploader.decodeAndValidateSkin(pngBytes);
+            MinotarAvatarCache.updateAvatarFromSkin(accountEntry.getUsername(), skinImage);
+         } catch (IOException ignored) {
+         }
+      }
+      return result;
+   }
+
+   public static MinecraftSkinUploader.UploadResult changeAccountCape(AccountEntry accountEntry, String capeId) {
+      return executeAccountUpdate(accountEntry, token -> MinecraftSkinUploader.setAccountCape(token, capeId));
    }
 
 

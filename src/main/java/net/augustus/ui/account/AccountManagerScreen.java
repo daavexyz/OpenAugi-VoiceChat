@@ -268,7 +268,7 @@ public class AccountManagerScreen extends ClientMenuTab {
       this.addButton((byte)104, (short)229, n, (byte)20, "External browser login", guiButtonClickHandler6);
       GuiButtonClickHandler guiButtonClickHandler7 = button7 -> this.onDeleteSelectedClick(button7);
       this.addButton((byte)104, (short)254, n, (byte)20, "Delete selected Alt", guiButtonClickHandler7);
-      this.changeSkinButton = this.addButton(104, 279, n, 20, "Change skin", button -> this.onChangeSkinClick(button));
+      this.changeSkinButton = this.addButton(104, 279, n, 20, "Skin & Cape", button -> this.onChangeSkinClick(button));
       StringBuilder sb = new StringBuilder().append("Remove invalid: ");
       String str12;
       if (!(Boolean)this.removeInvalidAccounts.getValue()) {
